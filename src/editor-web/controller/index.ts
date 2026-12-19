@@ -19,6 +19,7 @@ import { attachVariableUi } from "./variable-ui.js";
 import { attachEditing, composingOf } from "./host.js";
 import { attachHostUx } from "../ux/attach.js";
 import { ensureDocumentFonts } from "../../fonts/index.js";
+import { loadMathEngine, onMathEngineChange } from "../../core/math/registry.js";
 import { captureTextSelection } from "./format-commands.js";
 
 export type { Editor, EditorOptions, InsertBlockType } from "./types.js";
@@ -36,7 +37,9 @@ export function createEditor(container: HTMLElement, opts: EditorOptions): Edito
   const ownerDoc = container.ownerDocument;
 
   container.classList.add("pde-editor");
-  ensureDocumentFonts(ownerDoc);
+  // Font bytes (~14 MB) and MathJax load in the background: the editor is usable
+  // immediately; equations show their source until MathJax arrives, then re-render.
+  void ensureDocumentFonts(ownerDoc).catch(() => undefined);
   container.setAttribute("contenteditable", opts.editable === false ? "false" : "true");
   const wrapper = ownerDoc.createElement("div");
   wrapper.className = "pde-editor-wrapper";
@@ -138,6 +141,9 @@ export function createEditor(container: HTMLElement, opts: EditorOptions): Edito
   const varUi = attachVariableUi(s);
   const ux = attachHostUx(s, cmds, { undo, redo });
   s.render();
+  // Re-render when MathJax arrives and when extended glyph ranges load later.
+  cleanup.push(onMathEngineChange(() => { if (!s.destroyed) s.render(); }));
+  void loadMathEngine().catch(() => undefined);
 
   return {
     getDocument() { s.syncFromDom(); return doc; },

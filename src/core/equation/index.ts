@@ -5,7 +5,8 @@
  * the same engine used by the PDF, DOCX and ODT exporters, so every surface accepts
  * and renders exactly the same LaTeX. Works on server (Node) and client (browser).
  */
-import { renderLatex, MAX_LATEX_LENGTH } from "../math/engine.js";
+import { MAX_LATEX_LENGTH } from "../math/limits.js";
+import { loadMathEngine, mathEngine } from "../math/registry.js";
 
 export { MAX_LATEX_LENGTH };
 
@@ -43,8 +44,12 @@ export interface LatexValidationResult {
 
 export function validateLatex(latex: string): LatexValidationResult {
   const errors = latexSafetyErrors(latex);
-  if (!errors.length) {
-    const r = renderLatex(latex);
+  const engine = mathEngine();
+  if (!engine) {
+    // MathJax still loading (browser): structural checks only; parse errors show once it is ready.
+    void loadMathEngine().catch(() => undefined);
+  } else if (!errors.length) {
+    const r = engine.renderLatex(latex);
     if (!r.ok) {
       const msg = r.error ?? "invalid latex";
       const code = /brace/i.test(msg) ? "unbalanced-braces" : /undefined control sequence/i.test(msg) ? "unknown-command" : "parse-error";
@@ -55,6 +60,7 @@ export function validateLatex(latex: string): LatexValidationResult {
 }
 
 export { latexToHtml, latexToMathml } from "./html.js";
+export { loadMathEngine, onMathEngineReady, onMathEngineChange, loadExtendedMathFonts } from "../math/registry.js";
 
 export function latexToPlainText(latex: string): string {
   return `$${latex}$`;
@@ -82,6 +88,11 @@ export const equationCss = `
   font-size: 0.9em;
   color: var(--pde-color-danger, #b42318);
   text-decoration: wavy underline;
+}
+.pde-equation-pending {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.9em;
+  opacity: 0.6;
 }
 .pde-equation--block {
   display: block;

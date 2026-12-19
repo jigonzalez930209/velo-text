@@ -94,15 +94,20 @@
   white-space: nowrap;
   color: var(--pde-color-text, #17191c);
 }
-.pde-equation sup {
-  font-size: 0.72em;
-  vertical-align: super;
-  line-height: 0;
+.pde-equation svg {
+  display: inline-block;
+  overflow: visible;
 }
-.pde-equation sub {
-  font-size: 0.72em;
-  vertical-align: sub;
-  line-height: 0;
+.pde-equation-error {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.9em;
+  color: var(--pde-color-danger, #b42318);
+  text-decoration: wavy underline;
+}
+.pde-equation-pending {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.9em;
+  opacity: 0.6;
 }
 .pde-equation--block {
   display: block;
@@ -111,14 +116,8 @@
   padding: 8px 12px;
   max-width: 90%;
   white-space: normal;
+  overflow-x: auto;
 }
-.pde-frac { display: inline-block; vertical-align: middle; text-align: center; margin: 0 2px; line-height: 1.15; }
-.pde-frac-num { display: block; border-bottom: 1.5px solid currentColor; padding: 0 5px 1px; }
-.pde-frac-den { display: block; padding: 1px 5px 0; }
-.pde-sqrt { display: inline-flex; align-items: stretch; vertical-align: middle; }
-.pde-sqrt-sym { width: 0.62em; min-height: 1.05em; flex-shrink: 0; display: block; overflow: visible; }
-.pde-sqrt-inner { border-top: 1.35px solid currentColor; padding: 0.08em 0.28em 0.06em 0.04em; margin-left: -1px; line-height: 1.2; }
-
 
 /* === Icons (src/assets/icons/index.ts:iconCss) === */
 

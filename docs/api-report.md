@@ -1,5 +1,5 @@
-# Public API Report — velo-text v1.0.4
-Generated: 2026-12-18T23:38:27.138Z
+# Public API Report — velo-text v1.1.0
+Generated: 2026-12-19T02:23:50.094Z
 
 ## Exports from `src/public-api`
 - `COLUMN_PRESETS`
@@ -14,6 +14,8 @@ Generated: 2026-12-18T23:38:27.138Z
 - `History`
 - `IconName`
 - `IconOptions`
+- `MATH_PACKAGES`
+- `MAX_LATEX_LENGTH`
 - `OdtWriter`
 - `PDF_FILL_OPTIONS`
 - `PdfDiag`
@@ -27,6 +29,7 @@ Generated: 2026-12-18T23:38:27.138Z
 - `assertValid`
 - `canonicalBytes`
 - `canonicalStringify`
+- `checkLatex`
 - `clampTableSize`
 - `collectOutline`
 - `collectPdfDiagnostics`
@@ -50,6 +53,7 @@ Generated: 2026-12-18T23:38:27.138Z
 - `createTransaction`
 - `createVariable`
 - `documentFontsCss`
+- `documentFontsLoaded`
 - `ensureDocumentFonts`
 - `equationCss`
 - `exportDocument`
@@ -70,13 +74,21 @@ Generated: 2026-12-18T23:38:27.138Z
 - `isIdempotent`
 - `isPluginNodeType`
 - `latexToHtml`
+- `latexToMathml`
+- `latexToOmml`
 - `latexToPlainText`
 - `listCommands`
 - `listPlugins`
+- `loadDocumentFonts`
+- `loadExportAssets`
+- `loadExtendedMathFonts`
+- `loadMathEngine`
 - `makeToolbarNavigable`
 - `mapSelectionThroughOps`
 - `mountVanillaEditor`
 - `normalizeDocument`
+- `onMathEngineChange`
+- `onMathEngineReady`
 - `openColumnsMenu`
 - `openMosaicPicker`
 - `openSizePicker`
@@ -91,6 +103,7 @@ Generated: 2026-12-18T23:38:27.138Z
 - `registerPlugin`
 - `renderBlocksToHtml`
 - `renderDocumentToHtml`
+- `renderLatex`
 - `renderTemplate`
 - `replaceTextInDocument`
 - `resolveDocumentFont`
@@ -100,6 +113,7 @@ Generated: 2026-12-18T23:38:27.138Z
 - `themeCss`
 - `themes`
 - `tokenizeVariablesInText`
+- `type MathRender`
 - `unregisterPlugin`
 - `validateDocument`
 - `validateLatex`

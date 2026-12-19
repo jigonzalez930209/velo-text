@@ -2,6 +2,9 @@
  * Public API — Phase 12.1
  * Minimal exported surface
  */
+// Server entry: MathJax + font bytes loaded eagerly (synchronous helpers on Node).
+import "./eager.js";
+
 export {
   createDocument,
   createIdGenerator,
@@ -45,7 +48,9 @@ export { renderDocumentToHtml, renderBlocksToHtml, reconcileDom } from "../edito
 export { createEditor, openSizePicker, openMosaicPicker, clampTableSize, placeOverlay } from "../editor-web/controller/index.js";
 export { mountVanillaEditor } from "../adapters/vanilla.js";
 export { DOCUMENT_FONTS, resolveDocumentFont } from "../fonts/catalog.js";
-export { documentFontsCss, ensureDocumentFonts } from "../fonts/index.js";
+export { documentFontsCss, ensureDocumentFonts, loadDocumentFonts, documentFontsLoaded } from "../fonts/index.js";
+export { loadMathEngine, onMathEngineReady, onMathEngineChange, loadExtendedMathFonts } from "../core/math/registry.js";
+export { loadExportAssets } from "../export/assets.js";
 export { createInMemoryRepository } from "../adapters/postgres-contract/index.js";
 export { collectOutline } from "../editor-web/ux/outline.js";
 export { findTextHits, replaceTextInDocument } from "../editor-web/ux/find-text.js";

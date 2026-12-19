@@ -1,15 +1,15 @@
 import { helveticaWidthPt } from "./equation.js";
-import { documentFontBytes } from "../../fonts/index.js";
-import { documentFontByFace, isDocumentPdfFace, oflKeyForFace, weightForFace } from "../../fonts/catalog.js";
-import { ttfTextWidth } from "../../fonts/ttf-metrics.js";
+import { isDocumentPdfFace, oflKeyForFace } from "../../fonts/catalog.js";
+import { OFL_METRICS } from "../../fonts/ofl-metrics.js";
+import { metricsTextWidth } from "../../fonts/ttf-metrics.js";
 import { pdfEscape } from "./pdf-model.js";
 import type { PdfFace } from "./fonts.js";
 
 export function segmentWidthPt(text: string, sizePt: number, face?: PdfFace): number {
   if (face && isDocumentPdfFace(face)) {
-    const meta = documentFontByFace(face);
+    // Precomputed metrics: measuring text never needs the (lazy) font bytes.
     const key = oflKeyForFace(face);
-    if (meta && key) return ttfTextWidth(documentFontBytes(meta.id, weightForFace(face)), text, sizePt);
+    if (key && OFL_METRICS[key]) return metricsTextWidth(OFL_METRICS[key], text, sizePt);
   }
   return helveticaWidthPt(text, sizePt);
 }

@@ -10,7 +10,8 @@
  */
 
 import { mapCharToPdfWinAnsi } from "../../fonts/win-ansi.js";
-import { renderLatex, type SvgNode } from "../../core/math/engine.js";
+import type { SvgNode } from "../../core/math/engine.js";
+import { loadMathEngine, mathEngine } from "../../core/math/registry.js";
 import { mul, parseColor, parseSvgPath, parseTransform, type Matrix, type Pt } from "./svg-path.js";
 
 export { parseColor, parseSvgPath, parseTransform } from "./svg-path.js";
@@ -48,6 +49,8 @@ export interface MathBox {
   vector?: string;
   /** TeX error message when the source could not be typeset. */
   error?: string;
+  /** True when MathJax was not loaded yet and the box is a text placeholder. */
+  pending?: boolean;
 }
 
 // ── Helvetica AFM widths (per 1000 units) — standard set ──
@@ -85,7 +88,16 @@ interface PaintState { m: Matrix; fill: [number, number, number] | null; stroke:
  * TeX yields a box with the raw source as Helvetica text and `error` set.
  */
 export function parseMath(latex: string, baseSizePt = 11, opts: { display?: boolean } = {}): MathBox {
-  const r = renderLatex(latex, { display: opts.display });
+  const engine = mathEngine();
+  if (!engine) {
+    // Editor page preview before MathJax arrived: approximate with the source text
+    // (exports always await the engine, so they never reach this branch).
+    void loadMathEngine().catch(() => undefined);
+    const sizePt = baseSizePt;
+    const text = latex.trim() ? latex : "?";
+    return { widthPt: helveticaWidthPt(text, sizePt), ascentPt: sizePt * 0.8, descentPt: sizePt * 0.2, runs: [{ text, font: "Helvetica", sizePt, xPt: 0, yPt: 0 }], rules: [], paths: [], pending: true };
+  }
+  const r = engine.renderLatex(latex, { display: opts.display });
   if (!r.ok || !r.tree) {
     const text = latex.trim() ? latex : "?";
     const sizePt = baseSizePt;

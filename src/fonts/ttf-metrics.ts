@@ -104,19 +104,27 @@ export function parseTtfMetrics(buf: Uint8Array): TtfMetrics {
   return m;
 }
 
-export function ttfCharWidth(buf: Uint8Array, ch: string, sizePt: number): number {
+/** Width of one character from precomputed metrics (no font bytes needed). */
+export function metricsCharWidth(m: TtfMetrics, ch: string, sizePt: number): number {
   const byte = mapCharToPdfWinAnsi(ch);
   if (byte === null) return 0;
   const idx = byte >= PDF_WINANSI_FIRST && byte <= PDF_WINANSI_LAST ? byte - PDF_WINANSI_FIRST : -1;
-  const { widths, unitsPerEm } = parseTtfMetrics(buf);
-  const adv = idx >= 0 ? widths[idx]! : widths[11] ?? 600; // 'I' fallback
-  return adv * sizePt / unitsPerEm;
+  const adv = idx >= 0 ? m.widths[idx]! : m.widths[11] ?? 600; // 'I' fallback
+  return adv * sizePt / m.unitsPerEm;
+}
+
+export function metricsTextWidth(m: TtfMetrics, text: string, sizePt: number): number {
+  let w = 0;
+  for (const ch of text) w += metricsCharWidth(m, ch, sizePt);
+  return w;
+}
+
+export function ttfCharWidth(buf: Uint8Array, ch: string, sizePt: number): number {
+  return metricsCharWidth(parseTtfMetrics(buf), ch, sizePt);
 }
 
 export function ttfTextWidth(buf: Uint8Array, text: string, sizePt: number): number {
-  let w = 0;
-  for (const ch of text) w += ttfCharWidth(buf, ch, sizePt);
-  return w;
+  return metricsTextWidth(parseTtfMetrics(buf), text, sizePt);
 }
 
 /** PDF CIDFont /W array for Identity-H (ASCII + Latin-1). */

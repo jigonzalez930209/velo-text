@@ -5,6 +5,7 @@ export * from "./odt/writer.js";
 export * from "./docx/writer.js";
 export * from "./layout/index.js";
 
+import { loadExportAssets } from "./assets.js";
 import type { PortableDocument, BinarySink, Clock, IdGenerator, AssetResolver } from "../core/model/types.js";
 import { renderTemplate, type RenderOptions } from "../template/resolver/resolver.js";
 import { validateDocument } from "../core/schema/validator.js";
@@ -43,7 +44,10 @@ export interface ExportResult {
  * Common pipeline — Phase 10
  * validate+migrate -> resolve variables -> resolve assets -> normalize -> layout -> adapt -> package
  */
+export { loadExportAssets };
+
 export async function exportDocument(req: ExportRequest): Promise<ExportResult> {
+  await loadExportAssets();
   const { document, data = {}, format, sink, options = {}, assets = {} } = req;
   if (format === "pdf") {
     const pdf = await exportPdf({

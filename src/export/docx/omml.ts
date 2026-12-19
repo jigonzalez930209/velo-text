@@ -3,7 +3,7 @@
  * native, editable Word equations. The TeX is parsed by MathJax (same engine as
  * the editor and the PDF) and its MathML tree is mapped to OMML elements.
  */
-import { latexToMmlTree } from "../../core/math/engine.js";
+import { requireMathEngine } from "../../core/math/registry.js";
 import { combiningAccent, portableText } from "../../core/math/portable.js";
 import type { MmlNode } from "@mathjax/src/js/core/MmlTree/MmlNode.js";
 
@@ -233,9 +233,10 @@ function conv(n: Node): string {
  * The `m` prefix must be bound to {@link OMML_NS} on the document root.
  */
 export function latexToOmml(latex: string, display = false): string | null {
+  const engine = requireMathEngine(); // throws a clear error when called before loading
   let tree: MmlNode;
   try {
-    tree = latexToMmlTree(latex, display);
+    tree = engine.latexToMmlTree(latex, display);
   } catch {
     return null;
   }

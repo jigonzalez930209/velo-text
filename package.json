@@ -1,6 +1,6 @@
 {
   "name": "velo-text",
-  "version": "1.0.4",
+  "version": "1.1.0",
   "description": "Editor documental portable con variables, imágenes, ecuaciones LaTeX (MathJax) y exportación PDF/ODT/DOCX — isomórfico Node + navegador (beta)",
   "type": "module",
   "license": "MIT",
@@ -13,7 +13,9 @@
   "sideEffects": [
     "**/*.css",
     "./dist/core/math/fonts.js",
-    "./dist/core/math/engine.js"
+    "./dist/core/math/fonts-extended.js",
+    "./dist/core/math/engine.js",
+    "./dist/public-api/eager.js"
   ],
   "bin": {
     "velo-text": "./bin/velo-text.js"
@@ -102,7 +104,7 @@
     "test:pg-s3": "node scripts/check-pg-s3.js",
     "coverage": "c8 --include=dist/**/*.js --all --src=dist --reporter=text-summary --reporter=json-summary node --experimental-vm-modules --experimental-strip-types scripts/runner.js",
     "coverage:check": "c8 check-coverage --lines 90 --functions 70 --branches 70 && node scripts/check-coverage-parts.js",
-    "build": "node scripts/pack-ofl-fonts.js && tsc -p tsconfig.json && node scripts/build.js",
+    "build": "node scripts/pack-ofl-fonts.js && tsc -p tsconfig.json && node scripts/pack-ofl-metrics.js --check && node scripts/build.js",
     "check:types": "tsc -p tsconfig.check.json --noEmit",
     "check:deps": "node scripts/check-deps.js",
     "check:circular": "node scripts/check-circular.js",

@@ -2,6 +2,7 @@
  * DocxWriter — Phase 9
  * Open XML package: [Content_Types].xml, _rels/.rels, word/document.xml, styles, settings, rels, media, docProps.
  */
+import { loadExportAssets } from "../assets.js";
 import { ZipWriter } from "../zip/zipWriter.js";
 import type { PortableDocument, BinarySink, Clock } from "../../core/model/types.js";
 import { buildDocument } from "./document-xml.js";
@@ -34,6 +35,7 @@ export class DocxWriter {
     assets: Record<string, ResolvedAssetStub> | null,
     sink: BinarySink,
   ): Promise<{ byteLength: number }> {
+    await loadExportAssets();
     void this.clock;
     const zip = new ZipWriter();
     zip.add("[Content_Types].xml", buildContentTypes(document));

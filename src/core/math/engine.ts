@@ -31,6 +31,8 @@ import "@mathjax/src/js/input/tex/mhchem/MhchemConfiguration.js";
 import { MathJaxNewcmFont } from "@mathjax/mathjax-newcm-font/js/svg.js";
 import { MathJaxMhchemFontExtension } from "@mathjax/mathjax-mhchem-font-extension/js/svg.js";
 import { FONT_RANGES } from "./fonts.js";
+import { patchSyncFontLoading } from "./font-patch.js";
+import { extendedMathFontsLoaded, loadExtendedMathFonts, registerMathEngine } from "./registry.js";
 
 /**
  * TeX packages enabled. Deliberately excludes packages that can define macros
@@ -42,7 +44,9 @@ export const MATH_PACKAGES = [
   "braket", "cases", "gensymb", "upgreek", "mhchem",
 ] as const;
 
-export const MAX_LATEX_LENGTH = 2000;
+import { MAX_LATEX_LENGTH } from "./limits.js";
+
+export { MAX_LATEX_LENGTH };
 
 /** Plain, serialisable copy of MathJax's SVG output (decoupled from liteAdaptor). */
 export interface SvgNode {
@@ -77,15 +81,25 @@ interface Engine {
 }
 
 let engine: Engine | null = null;
+let adaptor: LiteAdaptor | null = null;
+
+type DynamicFiles = Record<string, { promise: unknown; failed: boolean }>;
+const dynamicFiles = (): DynamicFiles => (MathJaxNewcmFont as unknown as { dynamicFiles: DynamicFiles }).dynamicFiles;
 
 function getEngine(): Engine {
-  // Every font range is already registered statically: loading is a sync no-op.
-  // Every font range is registered statically (FONT_RANGES): loading is a sync no-op.
+  if (engine) return engine;
+  // Glyph ranges are registered by static imports (core: FONT_RANGES; extended:
+  // fonts-extended.ts, loaded on demand), so MathJax's loader is a sync no-op.
   if (FONT_RANGES.length === 0) throw new Error("math font ranges missing from bundle");
   mathjax.asyncLoad = () => undefined;
   (mathjax as unknown as { asyncIsSynchronous: boolean }).asyncIsSynchronous = true;
-  const adaptor = liteAdaptor();
-  RegisterHTMLHandler(adaptor);
+  if (!adaptor) {
+    adaptor = liteAdaptor();
+    RegisterHTMLHandler(adaptor);
+    // Extra glyphs (stretchy reaction arrows) required by \ce{} from mhchem.
+    MathJaxNewcmFont.addExtension(MathJaxMhchemFontExtension as never);
+    patchSyncFontLoading(MathJaxNewcmFont.prototype);
+  }
   const tex = new TeX({
     packages: [...MATH_PACKAGES],
     // Surface parse errors to callers instead of rendering an <merror>.
@@ -95,9 +109,6 @@ function getEngine(): Engine {
     maxMacros: 1000,
     maxBuffer: 5 * 1024,
   });
-  // Extra glyphs (stretchy reaction arrows) required by \ce{} from mhchem.
-  MathJaxNewcmFont.addExtension(MathJaxMhchemFontExtension as never);
-  patchSyncFontLoading(MathJaxNewcmFont.prototype);
   const font = new MathJaxNewcmFont();
   const svg = new SVG({ fontCache: "none", font, linebreaks: { inline: false } } as never);
   const doc = mathjax.document("", { InputJax: tex, OutputJax: svg });
@@ -176,7 +187,13 @@ export function renderLatex(latex: string, opts: { display?: boolean } = {}): Ma
   } catch (err) {
     result = failure(errorMessage(err));
   }
-  cacheSet(key, result);
+  if (missingGlyphRange()) {
+    // A glyph lives in an extended range that is not loaded yet: the output uses a
+    // plain-text fallback. Do not cache it; fetch the range (listeners re-render).
+    void loadExtendedMathFonts().catch(() => undefined);
+  } else {
+    cacheSet(key, result);
+  }
   return result;
 }
 
@@ -201,6 +218,28 @@ export function checkLatex(latex: string): { ok: boolean; error?: string } {
   return r.ok ? { ok: true } : { ok: false, error: r.error };
 }
 
+function missingGlyphRange(): boolean {
+  if (extendedMathFontsLoaded()) return false;
+  for (const f of Object.values(dynamicFiles())) if (f.failed) return true;
+  return false;
+}
+
+/**
+ * Apply glyph ranges registered after the font was built: ranges that failed
+ * (their module was not loaded yet) become loadable again, the font is rebuilt
+ * on the next render, and cached output is dropped.
+ */
+export function refreshFonts(): void {
+  for (const f of Object.values(dynamicFiles())) {
+    if (f.failed) {
+      f.failed = false;
+      f.promise = null;
+    }
+  }
+  engine = null;
+  cache.clear();
+}
+
 /** Test hook: clear the render cache. */
 export function clearMathCache(): void {
   cache.clear();
@@ -211,41 +250,5 @@ function errorMessage(err: unknown): string {
   return String(err);
 }
 
-interface DynamicFile {
-  promise?: Promise<void>;
-  setup: (font: unknown) => void;
-}
-
-type CharTable = Record<number, unknown>;
-
-/**
- * MathJax's synchronous loader runs a glyph range's `setup()` only the first time
- * the range is requested. Variants inherit glyphs through prototype chains, and
- * after some renders (e.g. mhchem arrows followed by \mathbb) a stale "not loaded"
- * placeholder for an already-loaded range can shadow the real glyph. `getChar()`
- * then asks to load the range again, nothing happens, and it recurses until the
- * stack overflows. Here, a placeholder whose range is already loaded is removed
- * from the whole chain and the range's (idempotent) `setup()` is re-applied, so a
- * lookup always ends with the real glyph or "unknown char" — never a loop.
- */
-function patchSyncFontLoading(proto: unknown): void {
-  type Font = { variant: Record<string, { chars: CharTable }>; getChar(name: string, n: number): unknown; __veloPatched?: boolean };
-  // Patch the class prototype: MathJax may create more than one font instance.
-  const p = proto as Font;
-  if (p.__veloPatched) return;
-  p.__veloPatched = true;
-  const original = p.getChar;
-  p.getChar = function (this: Font, name: string, n: number): unknown {
-    const variant = this.variant[name];
-    const entry = variant?.chars[n] as DynamicFile | unknown[] | undefined;
-    if (variant && entry && !Array.isArray(entry) && (entry as DynamicFile).promise) {
-      for (let table: CharTable | null = variant.chars; table; table = Object.getPrototypeOf(table) as CharTable | null) {
-        if (Object.prototype.hasOwnProperty.call(table, n) && !Array.isArray(table[n])) delete table[n];
-      }
-      (entry as DynamicFile).setup(this);
-      const again = variant.chars[n];
-      if (again && !Array.isArray(again)) return undefined;
-    }
-    return original.call(this, name, n);
-  };
-}
+// Make the engine reachable through the lazy registry (core/math/registry.ts).
+registerMathEngine({ renderLatex, latexToMmlTree, refreshFonts });

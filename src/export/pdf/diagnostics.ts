@@ -19,6 +19,19 @@ function latexGap(latex: string, path: string, out: PdfDiag[]): void {
       severity: "warning",
       path,
     });
+    return;
+  }
+  // Characters the math font lacks are drawn as Helvetica text (e.g. CJK inside
+  // \text{}): WinAnsi cannot encode some of them, so they would print as "?".
+  const missing = [...new Set(box.runs.flatMap((r) => findUnmappedPdfChars(r.text)))];
+  if (missing.length && !box.pending) {
+    const sample = missing.slice(0, 8).map((c) => `U+${(c.codePointAt(0) ?? 0).toString(16).toUpperCase()}`).join(", ");
+    out.push({
+      code: "pdf-latex-unmapped-char",
+      message: `Formula has ${missing.length} character(s) the PDF cannot draw (shown as ?): ${sample}${missing.length > 8 ? "…" : ""}`,
+      severity: "warning",
+      path,
+    });
   }
 }
 

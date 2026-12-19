@@ -1,6 +1,6 @@
 # velo-text
 
-**1.0.4** — public beta. APIs and export layout can still change. Install with the `beta` tag, not as if it were a stable 1.0.
+**1.1.0** — public beta. APIs and export layout can still change. Install with the `beta` tag, not as if it were a stable 1.0.
 
 Portable document editor with variables `{{name}}`, tables, images, LaTeX equations and deterministic export to **PDF, ODT, and DOCX** — isomorphic (same code on the **server** in Node and on the **client** in the browser), one runtime dependency (**MathJax**, for LaTeX), TypeScript strict. LibreOffice/Word CI and full visual parity across Office formats are still open.
 
@@ -13,10 +13,10 @@ Requires **Node >= 18**. Use **pnpm**.
 ```bash
 pnpm add velo-text@beta
 # exact prerelease
-pnpm add velo-text@1.0.4
+pnpm add velo-text@1.1.0
 ```
 
-Do not run `pnpm add velo-text` expecting a stable `latest` until 1.0.4 is published.
+Do not run `pnpm add velo-text` expecting a stable `latest` until 1.1.0 is published.
 
 ### Agent skill (any project)
 
@@ -38,7 +38,7 @@ import "velo-text/themes/components.css";
 
 ## Publish / GitHub Actions
 
-Do **not** put an npm token in the repo. Create GitHub secret **`NPM_TOKEN`**, then push tag `v1.0.4`. CI publishes to npm (`beta`) and opens a GitHub Release. Details: [docs/guide/publish.md](docs/guide/publish.md).
+Do **not** put an npm token in the repo. Create GitHub secret **`NPM_TOKEN`**, then push tag `v1.1.0`. CI publishes to npm (`beta`) and opens a GitHub Release. Details: [docs/guide/publish.md](docs/guide/publish.md).
 
 ## Quick start
 
@@ -107,10 +107,10 @@ pnpm run test:visual      # HTML snapshots in tests/visual/snapshots
 pnpm run fuzz -- --iterations=5000
 pnpm run build            # tsc → dist/
 pnpm docs:dev             # VitePress docs + playground at /playground/
-pnpm version:set 1.0.4   # bump version (then tag v1.0.4 and push)
+pnpm version:set 1.1.0   # bump version (then tag v1.1.0 and push)
 ```
 
-Publish is **GitHub Actions only** (push tag `v1.0.4` after setting secret `NPM_TOKEN`).
+Publish is **GitHub Actions only** (push tag `v1.1.0` after setting secret `NPM_TOKEN`).
 
 ## Runtime dependencies
 
@@ -146,14 +146,25 @@ latexToOmml("x^2");                         // "<m:oMath>…</m:oMath>"
 renderLatex("\\sum_i x_i").widthEm;        // metrics, SVG, MathML in one call (cached)
 ```
 
-**Server and client.** The engine uses MathJax's DOM-less `liteAdaptor` and imports every font range statically, so it is **synchronous** and runs unchanged in Node (exports, backend fill) and in the browser (editor). No `window`, no network, no lazy `import()`.
+**Server and client.** The engine uses MathJax's DOM-less `liteAdaptor`, so it runs unchanged in Node (exports, backend fill) and in the browser (editor). No `window`, no CDN, no network beyond your own bundle chunks.
 
-- **Bundle size (browser):** MathJax + full font is ≈ 1.5 MB minified / ≈ 500 KB gzip. It is loaded with the editor; there is no CDN fetch.
-- **Bundlers:** `dist/core/math/*.js` are declared in `"sideEffects"`, so Vite/webpack/esbuild keep the font ranges. Do not mark them side-effect free in your own config.
+- **Server (`velo-text`, `velo-text/backend`):** MathJax, every glyph range and the document fonts are imported eagerly, so all helpers are **synchronous** from the first call.
+- **Browser (`velo-text/editor-web`, `velo-text/export`, vanilla adapter):** heavy parts are loaded with `import()` so your bundler splits them out. With code splitting, the editor's initial chunk is ≈ 180 KB minified (≈ 52 KB gzip) instead of ≈ 26 MB:
+
+  | Chunk | Minified | gzip | Loaded |
+  |---|---|---|---|
+  | MathJax engine + core glyphs (Latin, Greek, math alphabets, operators, arrows) | ≈ 3.5 MB | ≈ 1.25 MB | in the background when the editor starts |
+  | Extended glyphs (Cyrillic, Hebrew, extended Greek, Braille, …) | ≈ 7.9 MB | ≈ 2.4 MB | only when a formula needs one |
+  | Document fonts (OFL TTF) | ≈ 14 MB | ≈ 3.4 MB | in the background (editor `@font-face`, PDF embedding) |
+
+  Until MathJax arrives, equations show their source (`.pde-equation-pending`) and the editor re-renders by itself. Exports (`exportDocument`, `exportPdf`, the writers) **await** what they need, so callers do nothing. For synchronous helpers in the browser (`renderLatex` via the registry, `latexToOmml`, `validateDocument(…, { latexParse: true })`), `await loadMathEngine()` first; `loadExportAssets()` preloads everything an export uses.
+- **Bundlers:** the font-range modules are declared in `"sideEffects"`, so Vite/webpack/esbuild keep them. Do not mark them side-effect free in your own config. Without code splitting everything ends up in one file (it still works).
 - **Single MathJax per page:** the engine configures the global `mathjax` loader of `@mathjax/src` as synchronous. If your page also loads MathJax from a `<script>` (the CDN `MathJax` global), that is a separate copy and is not affected.
 - **Supported TeX packages:** `base`, `ams`, `boldsymbol`, `textmacros`, `cancel`, `color`, `mathtools`, `braket`, `cases`, `gensymb`, `upgreek`, `mhchem` (exported as `MATH_PACKAGES`).
 - **Security:** documents are untrusted input. Packages that can define macros or inject markup (`newcommand`, `configmacros`, `require`, `autoload`, `html`, `href`) are **not** loaded; `\def`, `\input`, `\href`, … are rejected by `validateLatex`; source length is capped at `MAX_LATEX_LENGTH` (2000) and macro expansion is bounded.
-- **Invalid LaTeX** never throws during render/export: the editor shows the source with the TeX error, PDF prints the source text (diagnostic `pdf-latex-invalid`), DOCX/ODT write `$source$`.
+- **Invalid LaTeX** never throws during render/export: the editor shows the source with the TeX error, PDF prints the source text (diagnostic `pdf-latex-invalid`), DOCX/ODT write `$source$`. Characters the math font lacks and the PDF cannot encode (e.g. CJK inside `\text{}`) are reported as `pdf-latex-unmapped-char`.
+- **Schema validation** checks formulas structurally (fast). `validateDocument(doc, { latexParse: true })` also parses each one with MathJax and reports the same errors as the equation dialog.
+- **ODT** formulas follow the size of the text before them (`marks.fontSizePt`, kept in the ODT text as well); LibreOffice sizes the formula frame itself.
 
 ## Themes
 

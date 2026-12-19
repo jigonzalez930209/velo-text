@@ -4,6 +4,8 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and [
 
 ## [Unreleased]
 
+## [1.1.0] — 2026-12-18
+
 ### Breaking
 - **Runtime dependency added: MathJax 4** (`@mathjax/src`, `@mathjax/mathjax-newcm-font`, `@mathjax/mathjax-mhchem-font-extension`, all `4.1.3`). The package is no longer zero-dependency; `check:zero-deps` is replaced by `check:deps` (pinned MathJax allowlist).
 - `latexToHtml` now returns MathJax SVG instead of `<sup>`/`.pde-frac`/`.pde-sqrt` markup; those CSS classes were removed from `equationCss`.
@@ -20,15 +22,23 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and [
 - Equation dialog shows the TeX error live and refuses to insert invalid LaTeX
 - CLI `npx velo-text@beta skill` / `pnpx velo-text@beta skill` installs the agent skill into `.cursor/skills` and `.agents/skills`
 - Four document faces (Velo Sans / Serif / Mono / Display): same TTF in the editor and PDF FontFile2
+- Lazy loading in the browser: MathJax, extended glyph ranges and the OFL font bytes load with `import()`, so bundlers split them out (editor initial chunk ≈ 180 KB instead of ≈ 26 MB). Equations show their source until MathJax arrives, then re-render. Server entries stay eager and synchronous. New: `loadMathEngine`, `onMathEngineReady`, `onMathEngineChange`, `loadExtendedMathFonts`, `loadDocumentFonts`, `documentFontsLoaded`, `loadExportAssets`
+- `validateDocument(doc, { latexParse: true })` parses formulas with MathJax (default stays structural)
+- PDF diagnostic `pdf-latex-unmapped-char`: formula text the PDF cannot encode (e.g. CJK in `\text{}`)
+- ODT keeps `marks.fontSizePt` on text and formulas follow the size of the text before them
+- Text width uses a precomputed OFL metrics table (`src/fonts/ofl-metrics.ts`, checked against the fonts at build time)
 
 ### Fixed
 - DOCX `docProps/core.xml` declares the `xsi` namespace; ODT `content.xml`/`meta.xml` declare `table`/`meta` namespaces (strict XML parsers rejected them)
 - Inline equations keep `display` when the editor re-reads the DOM
 - `\label` no longer fails (TeX state is reset per formula)
 - DOCX: the body of `∑`/`∫` ends at the next relation (`∑ xᵢ = 5` keeps `= 5` outside)
+- Math engine was rebuilt on every uncached render (and re-registered MathJax's document handler each time)
+- ODT formulas were scaled to an estimated frame size, shrinking short formulas; LibreOffice now sizes the frame (and `MathBaselineAlignment` is set)
 - Schema validator: `\definecolor` is no longer mistaken for `\def`, escaped `\{`/`\}` no longer count as braces; inline and block equations share one rule set
 
 ### Changed
+- `ensureDocumentFonts(doc)` returns a `Promise` (it loads the font bytes first when needed)
 - Toolbar and table chrome wrap instead of nested horizontal scroll
 - Chrome metrics via `--pde-icon-size` / `--pde-control-size` (default 16px / 28px); hosts override on `[data-pde-theme]`
 - Table/column chrome docks in the main toolbar when present; row/column ops and row height are dropdowns

@@ -3,41 +3,62 @@
  * `Object N/content.xml` holding MathML (from the shared MathJax engine), shown
  * in the text flow through an as-char `draw:frame`. Editable in LibreOffice Math.
  */
-import { renderLatex } from "../../core/math/engine.js";
+import { requireMathEngine } from "../../core/math/registry.js";
 import { toOdfMathml } from "./mathml-odf.js";
 
 export { toOdfMathml };
 import type { XmlWriter } from "../xml/writer.js";
 import type { ZipWriter } from "../zip/zipWriter.js";
 
-const FORMULA_SIZE_PT = 12;
+/** LibreOffice's default text size (Standard paragraph style), used when no size is set. */
+export const ODT_DEFAULT_SIZE_PT = 12;
 
-function cm(em: number): string {
-  return `${(((em * FORMULA_SIZE_PT) / 72) * 2.54).toFixed(3)}cm`;
+export interface OdtFormula {
+  mathml: string;
 }
 
 /**
  * Emit the frame for a formula and queue its MathML in `formulas`.
  * Returns false (writing nothing) when the LaTeX is invalid.
+ *
+ * The frame carries no size: LibreOffice lays the formula out itself, sizes the
+ * frame and, with the document setting MathBaselineAlignment, puts the formula
+ * baseline on the text baseline. (Estimated frame sizes made LibreOffice scale
+ * the formula to fit them, shrinking short formulas and shifting baselines.)
+ * `sizePt` is the size of the surrounding text; the formula follows it.
  */
-export function writeFormulaFrame(w: XmlWriter, latex: string, display: boolean, formulas: string[]): boolean {
-  const r = renderLatex(latex ?? "", { display });
+export function writeFormulaFrame(
+  w: XmlWriter,
+  latex: string,
+  display: boolean,
+  formulas: OdtFormula[],
+  sizePt: number = ODT_DEFAULT_SIZE_PT,
+): boolean {
+  const r = requireMathEngine().renderLatex(latex ?? "", { display });
   if (!r.ok) return false;
-  // LibreOffice Math always lays fractions/limits out in display style, so size
-  // the frame with display metrics or the formula is squeezed to fit.
-  const box = display ? r : renderLatex(latex, { display: true });
-  formulas.push(toOdfMathml(r.mathml, latex));
+  // Whole points, within what LibreOffice Math accepts.
+  const size = Math.max(4, Math.min(96, Math.round(sizePt)));
+  formulas.push({ mathml: withMathSize(toOdfMathml(r.mathml, latex), size) });
   const n = formulas.length;
-  w.open("draw:frame", {
-    "draw:name": `Formula${n}`,
-    "text:anchor-type": "as-char",
-    "svg:y": `-${cm(box.depthEm)}`,
-    "svg:width": cm(box.widthEm),
-    "svg:height": cm(box.heightEm + box.depthEm),
-  });
+  w.open("draw:frame", { "draw:name": `Formula${n}`, "draw:style-name": "Formula", "text:anchor-type": "as-char" });
   w.selfClose("draw:object", { "xlink:href": `./Object ${n}`, "xlink:type": "simple", "xlink:show": "embed", "xlink:actuate": "onLoad" });
   w.close();
   return true;
+}
+
+/**
+ * Set the formula size with `<mstyle mathsize>` inside the single top-level
+ * `<mrow>` (LibreOffice ignores BaseFontHeight in an embedded object's settings).
+ */
+export function withMathSize(mathml: string, sizePt: number): string {
+  if (sizePt === ODT_DEFAULT_SIZE_PT) return mathml;
+  const open = "<semantics><mrow>";
+  const close = "</mrow><annotation";
+  const i = mathml.indexOf(open);
+  const j = mathml.lastIndexOf(close);
+  if (i < 0 || j < i) return mathml;
+  const start = i + open.length;
+  return `${mathml.slice(0, start)}<mstyle mathsize="${sizePt}pt">${mathml.slice(start, j)}</mstyle>${mathml.slice(j)}`;
 }
 
 export function writeFormulaManifest(w: XmlWriter, count: number): void {
@@ -47,8 +68,8 @@ export function writeFormulaManifest(w: XmlWriter, count: number): void {
   }
 }
 
-export function writeFormulaParts(zip: ZipWriter, formulas: string[]): void {
-  formulas.forEach((mathml, i) => {
-    zip.add(`Object ${i + 1}/content.xml`, `<?xml version="1.0" encoding="UTF-8"?>${mathml}`);
+export function writeFormulaParts(zip: ZipWriter, formulas: OdtFormula[]): void {
+  formulas.forEach((f, i) => {
+    zip.add(`Object ${i + 1}/content.xml`, `<?xml version="1.0" encoding="UTF-8"?>${f.mathml}`);
   });
 }
