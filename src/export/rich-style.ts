@@ -4,12 +4,7 @@
  */
 import type { CalloutVariant } from "../core/model/types.js";
 
-/** Link targets allowed in exported documents (everything else becomes plain text). */
-export function isAllowedUri(url?: string): boolean {
-  if (!url || typeof url !== "string") return false;
-  const trimmed = url.trim().toLowerCase();
-  return trimmed.startsWith("https://") || trimmed.startsWith("http://") || trimmed.startsWith("mailto:");
-}
+export { isAllowedUri } from "../core/safe-url.js";
 
 export interface CalloutStyle {
   /** Label shown when the callout has no title. */

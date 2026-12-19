@@ -273,6 +273,21 @@ export function validateDocument(doc: PortableDocument, opts: ValidateOptions = 
         co.children.forEach((b: BlockNode, i: number) => validateBlock(b, `${path}/children/${i}`));
       }
     }
+    if (node.type === "loop") {
+      const loop = node as unknown as { path?: unknown; alias?: unknown; children?: unknown; emptyChildren?: unknown };
+      if (typeof loop.path !== "string" || !/^[A-Za-z_][\w]*(\.[A-Za-z_][\w]*)*$/.test(loop.path)) {
+        err(`${path}/path`, "required", "loop path must be a dotted data path (e.g. order.items)");
+      }
+      if (typeof loop.alias !== "string" || !/^[A-Za-z_]\w*$/.test(loop.alias) || ["__proto__", "constructor", "prototype"].includes(loop.alias)) {
+        err(`${path}/alias`, "required", "loop alias must be an identifier");
+      }
+      for (const key of ["children", "emptyChildren"] as const) {
+        const list = loop[key];
+        if (list === undefined && key === "emptyChildren") continue;
+        if (!Array.isArray(list)) err(`${path}/${key}`, "type", `${key} must be array`);
+        else list.forEach((b: BlockNode, i: number) => validateBlock(b, `${path}/${key}/${i}`));
+      }
+    }
     if (node.type === "conditional") {
       const cond = node as unknown as { expression?: unknown; children?: unknown; elseChildren?: unknown };
       if (typeof cond.expression !== "string" || !cond.expression.trim()) {
