@@ -1,6 +1,8 @@
 # Technical Feature Specifications & Implementation Roadmap
 
-> **Standard:** Strict zero external runtime dependencies (`dependencies: {}`). All features are built purely on modern ECMAScript, Web APIs, and Node.js built-in modules (`node:crypto`, `node:zlib`, `node:buffer`, `node:sqlite`).
+> **Standard:** One runtime dependency, MathJax 4 (pinned, enforced by `check:deps`), for LaTeX typesetting. Everything else is built on modern ECMAScript, Web APIs and Node.js built-in modules (`node:crypto`, `node:zlib`, `node:buffer`, `node:sqlite`).
+>
+> **Parity rule (since 1.2.0):** a block ships only when the editor, PDF, DOCX and ODT all carry it, sharing their presentation and numbering (`export/rich-style.ts`, `export/layout/document-outline.ts`, `core/model/footnotes.ts`).
 
 This document defines the technical architecture, data model modifications, algorithms, and detailed implementation tasks for the upcoming features in **velo-text**.
 
@@ -11,8 +13,8 @@ This document defines the technical architecture, data model modifications, algo
 1. **Single Source of Truth:** The canonical JSON AST is the sole authoritative document state. HTML, DOM, and PDF are derived representations.
 2. **Deterministic Outputs:** Given identical inputs, timestamps, and seeds, all operations and exporters produce bit-for-bit identical outputs.
 3. **Pure Core with Platform Ports:** The core model and export layers never access globals like `window`, `document`, or filesystem APIs directly. All platform interactions flow through typed interfaces: `BinarySink`, `Clock`, `IdGenerator`, and `AssetResolver`.
-4. **Strict Isolation & Zero Runtime Dependencies:** No external npm dependencies are permitted in production builds. Development dependencies are strictly limited to testing runners, TypeScript, and documentation generators.
-5. **Quality & Coverage Gates:** Every new feature must include unit tests running on the internal TAP runner (`scripts/runner.js`), maintain module coverage above 90% statements and 70% branches, and pass `check:zero-deps`, `check:circular`, and `lint`.
+4. **Strict Isolation & Minimal Runtime Dependencies:** MathJax 4 is the only runtime dependency (pinned allowlist in `scripts/check-deps.js`). Development dependencies are limited to testing runners, TypeScript, and documentation generators.
+5. **Quality & Coverage Gates:** Every new feature must include unit tests running on the internal TAP runner (`scripts/runner.js`), maintain module coverage above 90% statements and 70% branches, and pass `check:deps`, `check:circular`, and `lint`.
 
 ---
 

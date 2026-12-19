@@ -4,6 +4,29 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and [
 
 ## [Unreleased]
 
+## [1.2.0] — 2026-12-19
+
+Integrates the `dev` branch (archived as tag `archive/dev`) and brings every new block to all four outputs: editor, PDF, DOCX and ODT.
+
+### Added
+- **Running headers and footers** (`page.headerFooter`): left/centre/right zones, different first page, different even pages, `{{pageNumber}}`, `{{totalPages}}`, `{{documentTitle}}`, `{{date}}`. Page numbers are live fields in DOCX (`PAGE`/`NUMPAGES`) and ODT.
+- **Sections** (`section-break`): per-section size, margins, orientation and page-number restart (DOCX section properties, ODT master pages).
+- **Table of contents** (`table-of-contents`): PDF with links and outline; DOCX `TOC` field and ODT index, both pre-filled with linked titles and page numbers; live list in the editor.
+- **Footnotes** (`footnote-ref` + `document.footnotes`): numbered 1, 2, 3 by first reference in every format, custom marks, notes keep links and marks (DOCX `footnotes.xml`, ODT `text:note`).
+- **Code blocks** with built-in syntax highlighting (TS/JS, HTML, CSS, JSON, SQL, Python, Bash), line numbers.
+- **Callouts** (info, tip, warning, danger, note), **task lists** (`checked`), clickable **PDF links** with a protocol allowlist (http, https, mailto).
+- **Template conditionals** (`conditional` block and inline `{{#if}}…{{else}}…{{/if}}`) with a sandboxed expression evaluator (no `eval`), and **`loop` blocks** (`path`, `alias`, `<alias>Index`, `emptyChildren`, limit 1000). Both expand at any depth (callouts, columns, table cells, loops, footnotes).
+- DOCX/ODT honour the document's page size, margins and orientation.
+- ODT: every text mark (bold, italic, underline, strike, code, colour, size) is a real style; headings, quotes and lists are declared styles.
+- `tokenizeCode`, `tokenizeLine`, `highlightCodeToHtml`, `THEME_COLORS` in the public API.
+
+### Fixed
+- PDF: ordered lists counted `1.` for every item; nested lists were dropped (`pdf-skip-nested-list` is gone); inline `code` was bold instead of monospace.
+- DOCX lists use real Word numbering (each list restarts, nested levels); links have relationships (they were broken references).
+- ODT page breaks (`text:page-break` is not ODF and was ignored).
+- Editor: typing re-parsed the DOM and destroyed code blocks, callouts, task states, sections, TOC and template blocks; links with unsafe targets are no longer rendered with an `href`.
+- `validateDocx` read only the first 8 KB of the package and confused numbering ids with relationship ids.
+
 ## [1.1.0] — 2026-12-18
 
 ### Breaking
@@ -191,4 +214,5 @@ First public **beta** on npm (`velo-text@beta`). Treat it as a trial API: layout
 [1.0.3]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.0.3
 [1.0.4]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.0.4
 [1.1.0]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.1.0
-[Unreleased]: https://github.com/jigonzalez930209/velo-text/compare/v1.1.0...HEAD
+[1.2.0]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.2.0
+[Unreleased]: https://github.com/jigonzalez930209/velo-text/compare/v1.2.0...HEAD
