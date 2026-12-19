@@ -1,5 +1,5 @@
 # Public API Report — velo-text v1.1.0
-Generated: 2026-12-19T02:23:50.094Z
+Generated: 2026-12-19T11:01:17.955Z
 
 ## Exports from `src/public-api`
 - `COLUMN_PRESETS`
@@ -121,7 +121,7 @@ Generated: 2026-12-19T02:23:50.094Z
 - `wireToolbar`
 
 ## Entry points (package.json exports)
-- `.`: {"types":"./dist/public-api/index.d.ts","default":"./dist/public-api/index.js"}
+- `.`: {"types":"./dist/public-api/index.d.ts","browser":"./dist/public-api/index.js","node":"./dist/public-api/node.js","default":"./dist/public-api/node.js"}
 - `./core`: {"types":"./dist/core/model/index.d.ts","default":"./dist/core/model/index.js"}
 - `./template`: {"types":"./dist/template/index.d.ts","default":"./dist/template/index.js"}
 - `./export`: {"types":"./dist/export/index.d.ts","default":"./dist/export/index.js"}

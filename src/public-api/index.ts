@@ -2,9 +2,6 @@
  * Public API — Phase 12.1
  * Minimal exported surface
  */
-// Server entry: MathJax + font bytes loaded eagerly (synchronous helpers on Node).
-import "./eager.js";
-
 export {
   createDocument,
   createIdGenerator,

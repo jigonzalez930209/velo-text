@@ -8,7 +8,7 @@
     "node": ">=18"
   },
   "packageManager": "pnpm@11.24.0",
-  "main": "dist/public-api/index.js",
+  "main": "dist/public-api/node.js",
   "types": "dist/public-api/index.d.ts",
   "sideEffects": [
     "**/*.css",
@@ -60,7 +60,9 @@
   "exports": {
     ".": {
       "types": "./dist/public-api/index.d.ts",
-      "default": "./dist/public-api/index.js"
+      "browser": "./dist/public-api/index.js",
+      "node": "./dist/public-api/node.js",
+      "default": "./dist/public-api/node.js"
     },
     "./core": {
       "types": "./dist/core/model/index.d.ts",

@@ -11,7 +11,7 @@
  * - `<mover accent="true">` drops the accent; without the flag it is kept;
  * - `mathvariant` is ignored, so \mathbb etc. need Unicode math letters.
  */
-import { portableAccent, portableText } from "../../core/math/portable.js";
+import { hasMathLetters, mathLetters, portableAccent, portableText } from "../../core/math/portable.js";
 
 interface El { tag: string; attrs: Record<string, string>; kids: Array<El | string> }
 
@@ -66,26 +66,6 @@ const SCRIPT_TAGS = new Set(["msub", "msup", "msubsup"]);
 /** Elements whose children form a sequence (empty items can be dropped safely). */
 const SEQUENCE_TAGS = new Set(["mrow", "math", "mtd", "msqrt", "mstyle", "mpadded", "mphantom", "menclose", "semantics"]);
 
-/** Unicode Mathematical Alphanumeric Symbols for the variants LibreOffice ignores. */
-const ALPHA: Record<string, { upper: number; lower?: number; holes: Record<string, number> }> = {
-  "double-struck": { upper: 0x1d538, lower: 0x1d552, holes: { C: 0x2102, H: 0x210d, N: 0x2115, P: 0x2119, Q: 0x211a, R: 0x211d, Z: 0x2124 } },
-  "-tex-calligraphic": { upper: 0x1d49c, holes: { B: 0x212c, E: 0x2130, F: 0x2131, H: 0x210b, I: 0x2110, L: 0x2112, M: 0x2133, R: 0x211b } },
-  script: { upper: 0x1d49c, lower: 0x1d4b6, holes: { B: 0x212c, E: 0x2130, F: 0x2131, H: 0x210b, I: 0x2110, L: 0x2112, M: 0x2133, R: 0x211b, e: 0x212f, g: 0x210a, o: 0x2134 } },
-  fraktur: { upper: 0x1d504, lower: 0x1d51e, holes: { C: 0x212d, H: 0x210c, I: 0x2111, R: 0x211c, Z: 0x2128 } },
-  bold: { upper: 0x1d400, lower: 0x1d41a, holes: {} },
-};
-
-function styleLetters(s: string, variant: string): string {
-  const v = ALPHA[variant];
-  if (!v) return s;
-  return [...s].map((c) => {
-    if (v.holes[c]) return String.fromCodePoint(v.holes[c]!);
-    if (c >= "A" && c <= "Z") return String.fromCodePoint(v.upper + c.charCodeAt(0) - 65);
-    if (v.lower && c >= "a" && c <= "z") return String.fromCodePoint(v.lower + c.charCodeAt(0) - 97);
-    return c;
-  }).join("");
-}
-
 function fix(n: El): El {
   // Children first; strings are cleaned of private-use and invisible operators.
   const kids: Array<El | string> = [];
@@ -112,8 +92,8 @@ function fix(n: El): El {
   }
   n.kids = kids;
   const a = n.attrs;
-  if (n.tag === "mi" && a.mathvariant && ALPHA[a.mathvariant]) {
-    n.kids = [styleLetters(text(n), a.mathvariant)];
+  if (n.tag === "mi" && a.mathvariant && hasMathLetters(a.mathvariant)) {
+    n.kids = [mathLetters(text(n), a.mathvariant)];
     delete a.mathvariant;
   }
   // "normal" only matters for letters; on symbols (∞) it becomes `nitalic`, which

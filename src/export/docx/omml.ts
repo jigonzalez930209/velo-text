@@ -4,7 +4,7 @@
  * the editor and the PDF) and its MathML tree is mapped to OMML elements.
  */
 import { requireMathEngine } from "../../core/math/registry.js";
-import { combiningAccent, portableText } from "../../core/math/portable.js";
+import { combiningAccent, hasMathLetters, mathLetters, portableText } from "../../core/math/portable.js";
 import type { MmlNode } from "@mathjax/src/js/core/MmlTree/MmlNode.js";
 
 export const OMML_NS = "http://schemas.openxmlformats.org/officeDocument/2006/math";
@@ -88,7 +88,13 @@ function run(text: string, variant: unknown, upright: boolean): string {
   // Invisible operators (function application, invisible times, …) carry no glyph.
   text = portableText(text.replace(/[\u2061-\u2064]/g, ""));
   if (!text) return "";
-  const v = typeof variant === "string" ? VARIANTS[variant] : undefined;
+  let v = typeof variant === "string" ? VARIANTS[variant] : undefined;
+  if (typeof variant === "string" && hasMathLetters(variant)) {
+    // 𝐯 ℝ 𝔤 𝒜 as Unicode math letters: readers that drop m:scr/m:sty still show
+    // them styled. Upright so Word does not slant them again.
+    text = mathLetters(text, variant);
+    if (!/[A-Za-z0-9]/.test(text)) v = { sty: "p" };
+  }
   const scr = v?.scr ? `<m:scr m:val="${v.scr}"/>` : "";
   const styVal = v?.sty ?? (upright ? "p" : undefined);
   const sty = styVal ? `<m:sty m:val="${styVal}"/>` : "";
@@ -135,6 +141,17 @@ function convSeq(list: Node[]): string {
       chunks.push(convSeq(list.slice(end)));
       return chunks.join("");
     }
+    // Function application (\sin x, \lim_{x\to0} f, \max(a,b), \log_2 n). Word
+    // writes these as m:func (name + argument); without it LibreOffice's DOCX import
+    // mis-nests the parts (e.g. lim pulled into the following fraction).
+    const fn = functionName(list, i);
+    if (fn) {
+      const start = i + fn;
+      const end = argumentEnd(list, start);
+      chunks.push(`<m:func><m:fName>${conv(n)}</m:fName><m:e>${convSeq(list.slice(start, end))}</m:e></m:func>`);
+      i = end - 1;
+      continue;
+    }
     // mhchem (and \vphantom tricks) put scripts on an empty base; Word would draw a
     // placeholder box, so attach the script to the preceding element instead.
     if (SCRIPTS.has(n.kind) && chunks.length && conv(child(n, 0) ?? n).trim() === "") {
@@ -144,6 +161,40 @@ function convSeq(list: Node[]): string {
     chunks.push(conv(n));
   }
   return chunks.join("");
+}
+
+function isApplyFunction(n: Node): boolean {
+  return n.kind === "mo" && textOf(n) === "\u2061";
+}
+
+const SCRIPTED = new Set(["msub", "msup", "msubsup", "munder", "mover", "munderover"]);
+
+/**
+ * Is list[i] a function name? Returns how many nodes the name takes (1, or 2
+ * with the invisible U+2061 MathJax adds after \sin, \log…), or 0.
+ * \lim, \max, \det… come as a multi-letter operator `mo` (possibly scripted).
+ */
+function functionName(list: Node[], i: number): number {
+  const n = list[i]!;
+  if (isApplyFunction(n)) return 0;
+  if (i + 1 < list.length && isApplyFunction(list[i + 1]!)) return 2;
+  const base = SCRIPTED.has(n.kind) ? child(n, 0) : n;
+  return base?.kind === "mo" && /^[A-Za-z]{2,}$/.test(textOf(base)) ? 1 : 0;
+}
+
+/** End (exclusive) of a function argument: one element, or a whole (…) group. */
+function argumentEnd(list: Node[], start: number): number {
+  const first = list[start];
+  if (!first || isRelation(first) || isApplyFunction(first)) return start;
+  const open = first.kind === "mo" && (first as unknown as { texClass?: number }).texClass === 4;
+  if (!open) return start + 1;
+  let depth = 0;
+  for (let k = start; k < list.length; k++) {
+    const tc = list[k]!.kind === "mo" ? (list[k] as unknown as { texClass?: number }).texClass : undefined;
+    if (tc === 4) depth++;
+    else if (tc === 5 && --depth === 0) return k + 1;
+  }
+  return start + 1; // unbalanced: just the bracket
 }
 
 function scripts(n: Node, base: string): string {

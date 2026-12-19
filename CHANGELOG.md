@@ -33,11 +33,14 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and [
 - Inline equations keep `display` when the editor re-reads the DOM
 - `\label` no longer fails (TeX state is reset per formula)
 - DOCX: the body of `∑`/`∫` ends at the next relation (`∑ xᵢ = 5` keeps `= 5` outside)
+- Equation dialog inserted at the start of the document instead of the caret (typing in the dialog moved the selection); its TeX error was only visible in the Preview tab
+- DOCX: `\lim`, `\sin`, `\max`, `\log`… are written as `m:func` (name + argument), as Word does; LibreOffice nested them wrongly before. `\mathbb`/`\mathcal`/`\mathfrak`/`\mathbf` letters are written as Unicode math letters (ℝ 𝓛 𝔤 𝐯), so readers that ignore `m:scr`/`m:sty` still show them
 - Math engine was rebuilt on every uncached render (and re-registered MathJax's document handler each time)
 - ODT formulas were scaled to an estimated frame size, shrinking short formulas; LibreOffice now sizes the frame (and `MathBaselineAlignment` is set)
 - Schema validator: `\definecolor` is no longer mistaken for `\def`, escaped `\{`/`\}` no longer count as braces; inline and block equations share one rule set
 
 ### Changed
+- Package root has `browser` and `node` conditions: bundlers get the lazy entry (`dist/public-api/index.js`), Node gets `dist/public-api/node.js` (MathJax and fonts loaded eagerly)
 - `ensureDocumentFonts(doc)` returns a `Promise` (it loads the font bytes first when needed)
 - Toolbar and table chrome wrap instead of nested horizontal scroll
 - Chrome metrics via `--pde-icon-size` / `--pde-control-size` (default 16px / 28px); hosts override on `[data-pde-theme]`

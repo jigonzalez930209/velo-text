@@ -148,8 +148,8 @@ renderLatex("\\sum_i x_i").widthEm;        // metrics, SVG, MathML in one call (
 
 **Server and client.** The engine uses MathJax's DOM-less `liteAdaptor`, so it runs unchanged in Node (exports, backend fill) and in the browser (editor). No `window`, no CDN, no network beyond your own bundle chunks.
 
-- **Server (`velo-text`, `velo-text/backend`):** MathJax, every glyph range and the document fonts are imported eagerly, so all helpers are **synchronous** from the first call.
-- **Browser (`velo-text/editor-web`, `velo-text/export`, vanilla adapter):** heavy parts are loaded with `import()` so your bundler splits them out. With code splitting, the editor's initial chunk is ≈ 180 KB minified (≈ 52 KB gzip) instead of ≈ 26 MB:
+- **Server (`velo-text` on Node, `velo-text/backend`):** MathJax, every glyph range and the document fonts are imported eagerly, so all helpers are **synchronous** from the first call. The package root resolves to `dist/public-api/node.js` through the `node` export condition.
+- **Browser (`velo-text` through a bundler, `velo-text/editor-web`, `velo-text/export`, vanilla adapter):** bundlers resolve the root's `browser` condition to the lazy entry. heavy parts are loaded with `import()` so your bundler splits them out. With code splitting, the editor's initial chunk is ≈ 180 KB minified (≈ 52 KB gzip) instead of ≈ 26 MB:
 
   | Chunk | Minified | gzip | Loaded |
   |---|---|---|---|

@@ -754,7 +754,7 @@
   font-size: 1.25em;
 }
 .pde-eq-hint { margin: 0; color: var(--pde-color-muted); font-size: 13px; }
-.pde-eq-error { margin: 6px 0 0; color: var(--pde-color-danger, #b42318); font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.pde-eq-error { margin: 6px 10px 0; color: var(--pde-color-danger, #b42318); font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 .pde-eq-pane textarea {
   width: 100%;
   min-height: 80px;

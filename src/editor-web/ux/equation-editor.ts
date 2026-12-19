@@ -1,4 +1,5 @@
 import { latexToHtml, validateLatex } from "../../core/equation/index.js";
+import { loadMathEngine, mathEngine } from "../../core/math/registry.js";
 import type { EditorState } from "../controller/types.js";
 import type { bindCommands } from "../controller/commands.js";
 import { EQ_CATEGORIES } from "./equation-palette.js";
@@ -12,7 +13,18 @@ export function attachEquationEditor(
   let mode: "preview" | "latex" = "preview";
   let editing: HTMLElement | null = null;
 
+  /** Editor caret when the dialog opened: typing in the dialog moves the selection away. */
+  let savedRange: Range | null = null;
+
   function hide(): void { panel?.remove(); panel = null; }
+
+  function restoreCaret(): void {
+    if (!savedRange || !s.container.contains(savedRange.startContainer)) return;
+    s.container.focus();
+    const sel = s.selection();
+    sel?.removeAllRanges();
+    sel?.addRange(savedRange);
+  }
 
   function ta(): HTMLTextAreaElement | null {
     return panel?.querySelector("[data-src]") as HTMLTextAreaElement | null;
@@ -31,11 +43,14 @@ export function attachEquationEditor(
     const src = ta()?.value ?? "";
     const preview = panel.querySelector("[data-preview]") as HTMLElement;
     const check = src.trim() ? validateLatex(src) : null;
-    const errorHtml = check && !check.valid
-      ? `<p class="pde-eq-error" role="alert">${escapeText(check.errors[0]!.message)}</p>`
-      : "";
+    // The error sits below both panes: visible while typing in LaTeX mode too.
+    const error = panel.querySelector("[data-error]") as HTMLElement;
+    error.textContent = check && !check.valid ? check.errors[0]!.message : "";
+    error.hidden = !error.textContent;
+    // MathJax still loading (first use in the browser): repaint once it is ready.
+    if (!mathEngine()) void loadMathEngine().then(() => paint(), () => undefined);
     preview.innerHTML = src.trim()
-      ? `<span class="pde-equation pde-equation--block">${latexToHtml(src, { display: true })}</span>${errorHtml}`
+      ? `<span class="pde-equation pde-equation--block">${latexToHtml(src, { display: true })}</span>`
       : `<p class="pde-eq-hint">Click the blocks above to build your formula. Switch to LaTeX mode to edit directly.</p>`;
     panel.querySelector("[data-pane-preview]")?.classList.toggle("is-on", mode === "preview");
     panel.querySelector("[data-pane-latex]")?.classList.toggle("is-on", mode === "latex");
@@ -74,12 +89,18 @@ export function attachEquationEditor(
       editing.setAttribute("data-latex", latex);
       editing.innerHTML = latexToHtml(latex, { display: editing.getAttribute("data-node-type") === "equation-block" || editing.classList.contains("pde-equation--block") });
       s.syncFromDom(false);
-    } else cmds.insertEquation(latex, display);
+    } else {
+      restoreCaret();
+      cmds.insertEquation(latex, display);
+    }
     hide();
   }
 
   function open(opts?: { latex?: string; display?: boolean; node?: HTMLElement }): void {
     hide();
+    const sel = s.selection();
+    const r = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+    savedRange = r && s.container.contains(r.startContainer) ? r.cloneRange() : null;
     cat = 0;
     mode = "preview";
     editing = opts?.node ?? null;
@@ -96,6 +117,7 @@ export function attachEquationEditor(
       </div>
       <div class="pde-eq-pane is-on" data-pane-preview><div data-preview class="pde-eq-preview"></div></div>
       <div class="pde-eq-pane" data-pane-latex><textarea data-src spellcheck="false" aria-label="LaTeX"></textarea></div>
+      <p class="pde-eq-error" role="alert" data-error hidden></p>
       <div class="pde-eq-foot">
         <label><input type="checkbox" data-display /> Block</label>
         <span class="pde-eq-keys"><kbd>Esc</kbd> exit · <kbd>Ctrl+Enter</kbd> insert</span>
@@ -135,8 +157,4 @@ export function attachEquationEditor(
       s.container.removeEventListener("dblclick", onDbl);
     },
   };
-}
-
-function escapeText(s: string): string {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }

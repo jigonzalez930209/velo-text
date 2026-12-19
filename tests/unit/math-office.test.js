@@ -178,8 +178,12 @@ test("portable: private-use and accent mapping", () => {
 });
 
 test("omml: variants, mhchem base and arrows", () => {
+  // Letters become Unicode math letters (readers that drop m:scr/m:sty still style them).
   const v = latexToOmml("\\mathbb{N}\\mathcal{L}\\mathbf{v}");
-  assert(v.includes('<m:scr m:val="double-struck"/>') && v.includes('<m:scr m:val="script"/>') && v.includes('<m:sty m:val="b"/>'));
+  assert(v.includes(">\u2115<") && v.includes(">\u2112<") && v.includes(">\u{1D42F}<"), v);
+  assert(!v.includes("<m:scr"), "no m:scr left for converted letters");
+  assert(latexToOmml("\\mathbf{2}").includes('<m:sty m:val="b"/>'), "digits keep m:sty");
+  assert(latexToOmml("\\mathsf{A}").includes('<m:scr m:val="sans-serif"/>'), "unmapped variants keep m:scr");
   const ce = latexToOmml("\\ce{CO2 -> C}");
   assert(ce.includes("<m:sSub><m:e><m:r><m:rPr><m:sty m:val=\"p\"/></m:rPr><m:t xml:space=\"preserve\">CO</m:t>"), ce);
   assert(!ce.includes("<m:e></m:e>") && ce.includes(">→<"));
@@ -197,4 +201,15 @@ test("omml: n-ary body stops at the next relation", () => {
   assert(x.indexOf("</m:nary>") < x.lastIndexOf(">=<"), x);
   const y = latexToOmml("\\int_0^1 f\\,dx \\leq 2");
   assert(y.indexOf("</m:nary>") < y.indexOf("≤"), y);
+});
+
+test("omml: function names become m:func with their argument", () => {
+  const strip = (x) => x.replace(/<m:rPr>.*?<\/m:rPr>/g, "").replace(/ xml:space="preserve"/g, "").replace(/<m:r><m:t>([^<]*)<\/m:t><\/m:r>/g, "$1");
+  const lim = strip(latexToOmml("\\lim_{x\\to 0}\\frac{\\sin x}{x}=1"));
+  assert(lim.startsWith("<m:oMath><m:func><m:fName><m:limLow><m:e>lim</m:e>"), lim);
+  assert(lim.includes("</m:fName><m:e><m:f><m:num><m:func><m:fName>sin</m:fName><m:e>x</m:e></m:func>"), lim);
+  assert(lim.endsWith("</m:f></m:e></m:func>=1</m:oMath>"), "relation stays outside");
+  assert(strip(latexToOmml("\\max(a,b)+1")).includes("<m:func><m:fName>max</m:fName><m:e>(a,b)</m:e></m:func>+1"));
+  assert(strip(latexToOmml("\\log_2 n")).includes("<m:func><m:fName><m:sSub><m:e>log</m:e>"));
+  assert(strip(latexToOmml("x=\\min")).includes("<m:func><m:fName>min</m:fName><m:e></m:e></m:func>"), "no argument");
 });

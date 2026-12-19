@@ -368,6 +368,57 @@ test("ux: equation editor inserts latex", () => {
   teardown();
 });
 
+test("ux: equation dialog inserts at the editor caret, not where the dialog has focus", () => {
+  const { el } = setup();
+  const g = createIdGenerator("eqc");
+  const editor = createEditor(el, { document: docWith(g, (d) => {
+    d.root.children.push(createParagraph(g, [createText(g, "first")]));
+    d.root.children.push(createParagraph(g, [createText(g, "second")]));
+  }) });
+  const doc = el.ownerDocument;
+  // Caret at the end of the second paragraph.
+  const text = [...el.querySelectorAll("p")][1].firstChild;
+  const r = doc.createRange();
+  r.setStart(text, text.textContent.length);
+  r.collapse(true);
+  doc.getSelection().removeAllRanges();
+  doc.getSelection().addRange(r);
+  editor.openEquationEditor();
+  const dlg = el.parentElement.querySelector(".pde-eq-editor");
+  const ta = dlg.querySelector("[data-src]");
+  // Typing in the dialog moves the selection into its textarea.
+  ta.focus();
+  ta.value = "x^2";
+  const inTa = doc.createRange();
+  inTa.selectNodeContents(dlg);
+  doc.getSelection().removeAllRanges();
+  doc.getSelection().addRange(inTa);
+  dlg.querySelector("[data-insert]").click();
+  const [first, second] = editor.getDocument().root.children;
+  assert(!first.children.some((c) => c.type === "equation"), "not in the first paragraph");
+  assert(second.children.some((c) => c.type === "equation" && c.latex === "x^2"), "in the paragraph that had the caret");
+  editor.destroy();
+  teardown();
+});
+
+test("ux: equation dialog shows the TeX error in LaTeX mode", () => {
+  const { el } = setup();
+  const g = createIdGenerator("eqe");
+  const editor = createEditor(el, { document: docWith(g, (d) => {
+    d.root.children.push(createParagraph(g, [createText(g, "")]));
+  }) });
+  editor.openEquationEditor({ latex: "\\fooo" });
+  const dlg = el.parentElement.querySelector(".pde-eq-editor");
+  dlg.querySelector("[data-tab-latex]").click();
+  const err = dlg.querySelector("[data-error]");
+  assert(err && !err.hidden && /fooo/.test(err.textContent), "error visible");
+  assert(!err.closest("[data-pane-preview]"), "error lives outside the preview pane");
+  dlg.querySelector("[data-insert]").click();
+  assert(el.parentElement.querySelector(".pde-eq-editor"), "invalid LaTeX is not inserted");
+  editor.destroy();
+  teardown();
+});
+
 test("adapters: mountVanillaEditor destroy removes wrapper", () => {
   const { el } = setup();
   const g = createIdGenerator("v");

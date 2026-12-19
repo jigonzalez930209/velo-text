@@ -106,3 +106,15 @@ test("fonts: precomputed OFL metrics match the font files", () => {
   const t = "Hello, Wörld — 123";
   assert.equal(metricsTextWidth(OFL_METRICS["serif-regular"], t, 11), ttfTextWidth(OFL_FONT_BYTES["serif-regular"], t, 11));
 });
+
+test("package root (node condition): engine, extended glyphs and fonts are loaded eagerly", async () => {
+  const api = await import("../../dist/public-api/node.js");
+  const { extendedMathFontsLoaded } = await import("../../dist/core/math/registry.js");
+  assert(api.documentFontsLoaded(), "document fonts registered");
+  assert(extendedMathFontsLoaded(), "extended glyph ranges marked loaded");
+  assert(api.latexToHtml("\\text{Ж}").includes('data-c="416"'), "Cyrillic glyph available synchronously");
+  assert.equal(typeof api.latexToOmml, "function", "same API as the browser entry");
+  const pkg = JSON.parse((await import("node:fs")).readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
+  assert.equal(pkg.exports["."].browser, "./dist/public-api/index.js");
+  assert.equal(pkg.exports["."].node, "./dist/public-api/node.js");
+});
