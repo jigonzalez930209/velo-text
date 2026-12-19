@@ -1,42 +1,41 @@
 /**
- * LaTeX equation helper — simple subset for v1
- * Roadmap 2.1: "Ecuacciones latex sencillas" (corrected to "Ecuaciones LaTeX sencillas").
- * Provides validation, sanitization and lightweight HTML rendering without external dependencies.
- * Complex macros (\def, \input, etc.) are rejected by the validator.
+ * LaTeX equations — public helpers.
+ *
+ * Typesetting and validation are delegated to MathJax 4 (see core/math/engine.ts),
+ * the same engine used by the PDF, DOCX and ODT exporters, so every surface accepts
+ * and renders exactly the same LaTeX. Works on server (Node) and client (browser).
  */
+import { MAX_LATEX_LENGTH } from "../math/limits.js";
+import { loadMathEngine, mathEngine } from "../math/registry.js";
 
-export const MAX_LATEX_LENGTH = 2000;
+export { MAX_LATEX_LENGTH };
 
-const FORBIDDEN_COMMANDS = new Set(["\\input", "\\write", "\\def", "\\include", "\\catcode", "\\openout", "\\immediate", "\\loop", "\\repeat"]);
+/** Primitives that read/write files or redefine TeX; rejected even before parsing. */
+const FORBIDDEN_COMMANDS = ["\\input", "\\write", "\\def", "\\include", "\\catcode", "\\openout", "\\immediate", "\\loop", "\\repeat", "\\newcommand", "\\renewcommand", "\\require", "\\href", "\\url"];
 
-const ALLOWED_SIMPLE_COMMANDS = new Set([
-  "\\frac",
-  "\\sqrt",
-  "\\sum",
-  "\\int",
-  "\\alpha",
-  "\\beta",
-  "\\gamma",
-  "\\delta",
-  "\\epsilon",
-  "\\pi",
-  "\\theta",
-  "\\lambda",
-  "\\mu",
-  "\\sigma",
-  "\\omega",
-  "\\cdot",
-  "\\times",
-  "\\div",
-  "\\pm",
-  "\\leq",
-  "\\geq",
-  "\\neq",
-  "\\infty",
-  "\\rightarrow",
-  "\\left",
-  "\\right",
-]);
+/**
+ * Cheap structural checks (no TeX parsing): length, forbidden primitives matched
+ * as whole command names (so `\definecolor` is not mistaken for `\def`), and brace
+ * balance ignoring escaped `\{` / `\}`. Shared by the schema validator.
+ */
+export function latexSafetyErrors(latex: string): LatexValidationResult["errors"] {
+  const errors: LatexValidationResult["errors"] = [];
+  if (!latex || !latex.trim()) return [{ code: "required", message: "latex required" }];
+  if (latex.length > MAX_LATEX_LENGTH) return [{ code: "too-long", message: `max ${MAX_LATEX_LENGTH} chars` }];
+  const commands = new Set(latex.match(/\\[a-zA-Z]+/g) ?? []);
+  for (const forb of FORBIDDEN_COMMANDS) {
+    if (commands.has(forb)) errors.push({ code: "forbidden-command", message: `forbidden ${forb}` });
+  }
+  let depth = 0;
+  for (let i = 0; i < latex.length && depth >= 0; i++) {
+    const ch = latex[i];
+    if (ch === "\\") i++; // skip the escaped character (\{, \}, \\)
+    else if (ch === "{") depth++;
+    else if (ch === "}") depth--;
+  }
+  if (depth !== 0) errors.push({ code: "unbalanced-braces", message: "unbalanced braces" });
+  return errors;
+}
 
 export interface LatexValidationResult {
   valid: boolean;
@@ -44,31 +43,24 @@ export interface LatexValidationResult {
 }
 
 export function validateLatex(latex: string): LatexValidationResult {
-  const errors: LatexValidationResult["errors"] = [];
-  if (!latex || !latex.trim()) errors.push({ code: "required", message: "latex required" });
-  if (latex.length > MAX_LATEX_LENGTH) errors.push({ code: "too-long", message: `max ${MAX_LATEX_LENGTH} chars` });
-  for (const forb of FORBIDDEN_COMMANDS) {
-    if (latex.includes(forb)) errors.push({ code: "forbidden-command", message: `forbidden ${forb}` });
-  }
-  // Balanced braces check
-  let depth = 0;
-  for (const ch of latex) {
-    if (ch === "{") depth++;
-    if (ch === "}") {
-      depth--;
-      if (depth < 0) {
-        errors.push({ code: "unbalanced-braces", message: "unbalanced braces" });
-        break;
-      }
+  const errors = latexSafetyErrors(latex);
+  const engine = mathEngine();
+  if (!engine) {
+    // MathJax still loading (browser): structural checks only; parse errors show once it is ready.
+    void loadMathEngine().catch(() => undefined);
+  } else if (!errors.length) {
+    const r = engine.renderLatex(latex);
+    if (!r.ok) {
+      const msg = r.error ?? "invalid latex";
+      const code = /brace/i.test(msg) ? "unbalanced-braces" : /undefined control sequence/i.test(msg) ? "unknown-command" : "parse-error";
+      errors.push({ code, message: msg });
     }
-  }
-  if (depth !== 0 && !errors.some((e) => e.code === "unbalanced-braces")) {
-    errors.push({ code: "unbalanced-braces", message: "unbalanced braces" });
   }
   return { valid: errors.length === 0, errors };
 }
 
-export { latexToHtml } from "./html.js";
+export { latexToHtml, latexToMathml } from "./html.js";
+export { loadMathEngine, onMathEngineReady, onMathEngineChange, loadExtendedMathFonts } from "../math/registry.js";
 
 export function latexToPlainText(latex: string): string {
   return `$${latex}$`;
@@ -87,15 +79,20 @@ export const equationCss = `
   white-space: nowrap;
   color: var(--pde-color-text, #17191c);
 }
-.pde-equation sup {
-  font-size: 0.72em;
-  vertical-align: super;
-  line-height: 0;
+.pde-equation svg {
+  display: inline-block;
+  overflow: visible;
 }
-.pde-equation sub {
-  font-size: 0.72em;
-  vertical-align: sub;
-  line-height: 0;
+.pde-equation-error {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.9em;
+  color: var(--pde-color-danger, #b42318);
+  text-decoration: wavy underline;
+}
+.pde-equation-pending {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.9em;
+  opacity: 0.6;
 }
 .pde-equation--block {
   display: block;
@@ -104,11 +101,6 @@ export const equationCss = `
   padding: 8px 12px;
   max-width: 90%;
   white-space: normal;
+  overflow-x: auto;
 }
-.pde-frac { display: inline-block; vertical-align: middle; text-align: center; margin: 0 2px; line-height: 1.15; }
-.pde-frac-num { display: block; border-bottom: 1.5px solid currentColor; padding: 0 5px 1px; }
-.pde-frac-den { display: block; padding: 1px 5px 0; }
-.pde-sqrt { display: inline-flex; align-items: stretch; vertical-align: middle; }
-.pde-sqrt-sym { width: 0.62em; min-height: 1.05em; flex-shrink: 0; display: block; overflow: visible; }
-.pde-sqrt-inner { border-top: 1.35px solid currentColor; padding: 0.08em 0.28em 0.06em 0.04em; margin-left: -1px; line-height: 1.2; }
 `;

@@ -1,16 +1,20 @@
 /**
- * PDF math layout — renders a simple LaTeX subset into positioned glyph runs
- * using Helvetica + Adobe Symbol fonts. Zero dependencies.
+ * PDF math layout — LaTeX is typeset by MathJax (see core/math/engine.ts) and its
+ * SVG glyph outlines are converted into PDF vector path operators. The result is
+ * pixel-identical to the editor rendering, independent of the PDF fonts, and works
+ * the same on server (Node) and client (browser).
  *
- * Supported: text/numbers, \frac{a}{b}, \sqrt{x}, ^{sup}/_{sub} (braced or single-char),
- * Greek letters, common operators (\cdot \times \div \pm \leq \geq \neq \infty
- * \rightarrow \sum \int \partial), parentheses/brackets as text.
- *
- * Output is a MathBox with width/ascent/descent and runs expressed relative to
- * a baseline (y=0), plus optional filled rules for fraction bars and sqrt overlines.
+ * Output is a MathBox with width/ascent/descent relative to a baseline (y = 0).
+ * `vector` holds ready-to-paint PDF operators in box-local points (y up); `runs`
+ * only carry text MathJax could not outline (e.g. CJK inside \text{}).
  */
 
 import { mapCharToPdfWinAnsi } from "../../fonts/win-ansi.js";
+import type { SvgNode } from "../../core/math/engine.js";
+import { loadMathEngine, mathEngine } from "../../core/math/registry.js";
+import { mul, parseColor, parseSvgPath, parseTransform, type Matrix, type Pt } from "./svg-path.js";
+
+export { parseColor, parseSvgPath, parseTransform } from "./svg-path.js";
 
 export type MathFont = "Helvetica" | "Symbol";
 
@@ -41,6 +45,12 @@ export interface MathBox {
   runs: MathRun[];
   rules: MathRule[];
   paths?: MathPath[];
+  /** PDF path operators (box-local pt, baseline at y = 0, y up), painted inside q … Q. */
+  vector?: string;
+  /** TeX error message when the source could not be typeset. */
+  error?: string;
+  /** True when MathJax was not loaded yet and the box is a text placeholder. */
+  pending?: boolean;
 }
 
 // ── Helvetica AFM widths (per 1000 units) — standard set ──
@@ -64,215 +74,134 @@ export function helveticaWidthPt(text: string, sizePt: number): number {
   return w;
 }
 
-// Greek letters map to lowercase ASCII glyphs in Adobe Symbol font.
-const GREEK: Record<string, string> = {
-  alpha: "a", beta: "b", gamma: "g", delta: "d", epsilon: "e", zeta: "z", eta: "h", theta: "q",
-  iota: "i", kappa: "k", lambda: "l", mu: "m", nu: "n", xi: "x", omicron: "o", pi: "p", rho: "r",
-  sigma: "s", tau: "t", upsilon: "u", phi: "f", chi: "c", psi: "y", omega: "w",
-};
+// ── SVG → PDF vector conversion ──
 
-const OPS: Record<string, string> = {
-  "\\cdot": "\u00B7", "\\times": "\u00D7", "\\div": "\u00F7", "\\pm": "\u00B1",
-  "\\leq": "\u00A3", "\\geq": "\u00B3", "\\neq": "\u00B9", "\\infty": "\u00A5",
-  "\\rightarrow": "\u00AE", "\\leftarrow": "\u00AC", "\\leftrightarrow": "\u00AB",
-  "\\sum": "S", "\\prod": "P", "\\int": "\u00F2", "\\partial": "\u00B6",
-  "\\approx": "\u00BB", "\\in": "\u00CE", "\\notin": "\u00CF",
-};
+function f(n: number): string {
+  const r = Math.round(n * 1000) / 1000;
+  return Object.is(r, -0) ? "0" : String(r);
+}
 
-const SYMBOL_CMD: Record<string, string> = {
-  ...Object.fromEntries(Object.entries(GREEK).map(([k, v]) => [`\\${k}`, v])),
-  ...OPS,
-};
+interface PaintState { m: Matrix; fill: [number, number, number] | null; stroke: [number, number, number] | null; strokeWidth: number }
 
-export function parseMath(latex: string, baseSizePt = 11): MathBox {
-  let input = latex.replace(/\s+/g, " ").trim();
-  let pos = 0;
+/**
+ * Typeset LaTeX and return a MathBox with vector outlines. Never throws: invalid
+ * TeX yields a box with the raw source as Helvetica text and `error` set.
+ */
+export function parseMath(latex: string, baseSizePt = 11, opts: { display?: boolean } = {}): MathBox {
+  const engine = mathEngine();
+  if (!engine) {
+    // Editor page preview before MathJax arrived: approximate with the source text
+    // (exports always await the engine, so they never reach this branch).
+    void loadMathEngine().catch(() => undefined);
+    const sizePt = baseSizePt;
+    const text = latex.trim() ? latex : "?";
+    return { widthPt: helveticaWidthPt(text, sizePt), ascentPt: sizePt * 0.8, descentPt: sizePt * 0.2, runs: [{ text, font: "Helvetica", sizePt, xPt: 0, yPt: 0 }], rules: [], paths: [], pending: true };
+  }
+  const r = engine.renderLatex(latex, { display: opts.display });
+  if (!r.ok || !r.tree) {
+    const text = latex.trim() ? latex : "?";
+    const sizePt = baseSizePt;
+    return {
+      widthPt: helveticaWidthPt(text, sizePt),
+      ascentPt: sizePt * 0.8,
+      descentPt: sizePt * 0.2,
+      runs: [{ text, font: "Helvetica", sizePt, xPt: 0, yPt: 0 }],
+      rules: [],
+      paths: [],
+      error: r.error ?? "invalid latex",
+    };
+  }
+  const k = baseSizePt / 1000;
+  const vb = (r.tree.attrs.viewBox ?? "0 0 0 0").split(/\s+/).map(Number);
+  const minX = vb[0] ?? 0;
+  // SVG user units (1/1000 em, y down) → box-local PDF points (y up, baseline 0).
+  const base: Matrix = [k, 0, 0, -k, -minX * k, 0];
   const runs: MathRun[] = [];
-  const rules: MathRule[] = [];
+  let ops = "";
+  let lastFill = "";
+  let lastStroke = "";
+  const fillOp = (c: [number, number, number]): void => {
+    const s = `${f(c[0])} ${f(c[1])} ${f(c[2])} rg`;
+    if (s !== lastFill) { ops += s + "\n"; lastFill = s; }
+  };
+  const strokeOp = (c: [number, number, number], w: number): void => {
+    const s = `${f(c[0])} ${f(c[1])} ${f(c[2])} RG ${f(w)} w`;
+    if (s !== lastStroke) { ops += s + "\n"; lastStroke = s; }
+  };
+  const apply = (m: Matrix, x: number, y: number): Pt => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+  const scaleOf = (m: Matrix): number => Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2]));
 
-  function parseGroup(): string {
-    while (input[pos] === " ") pos++;
-    if (input[pos] === "{") {
-      pos++;
-      let depth = 1;
-      let out = "";
-      while (pos < input.length && depth > 0) {
-        const c = input[pos]!;
-        if (c === "\\" && pos + 1 < input.length) {
-          out += c + input[pos + 1];
-          pos += 2;
-          continue;
+  const walk = (n: SvgNode, st: PaintState): void => {
+    if (n.tag === "#text") return;
+    const a = n.attrs;
+    let m = st.m;
+    if (n.tag === "svg" && n !== r.tree) m = mul(m, [1, 0, 0, 1, Number(a.x ?? 0) || 0, Number(a.y ?? 0) || 0]);
+    if (a.transform) m = mul(m, parseTransform(a.transform));
+    const fc = parseColor(a.fill);
+    const sc = parseColor(a.stroke);
+    const next: PaintState = {
+      m,
+      fill: fc === undefined ? st.fill : fc,
+      stroke: sc === undefined ? st.stroke : sc,
+      strokeWidth: a["stroke-width"] !== undefined ? Number(a["stroke-width"]) || 0 : st.strokeWidth,
+    };
+    switch (n.tag) {
+      case "path": {
+        if (!a.d || !next.fill) break;
+        let seg = "";
+        for (const s of parseSvgPath(a.d)) {
+          if (s.op === "Z") { seg += "h\n"; continue; }
+          seg += s.pts.map((p) => apply(m, p[0], p[1]).map(f).join(" ")).join(" ") + ` ${s.op === "M" ? "m" : s.op === "L" ? "l" : "c"}\n`;
         }
-        if (c === "{") depth++;
-        else if (c === "}") {
-          depth--;
-          if (depth === 0) { pos++; return out; }
-        }
-        out += c;
-        pos++;
+        if (seg) { fillOp(next.fill); ops += seg + "f\n"; }
+        break;
       }
-      return out;
-    }
-    if (input[pos] === "\\") {
-      let cmd = "\\";
-      pos++;
-      while (pos < input.length && /[a-zA-Z]/.test(input[pos]!)) { cmd += input[pos]; pos++; }
-      return cmd;
-    }
-    const ch = input[pos] ?? "";
-    pos++;
-    return ch;
-  }
-
-  function parseExpr(sizePt: number): MathBox {
-    const localRuns: MathRun[] = [];
-    const localRules: MathRule[] = [];
-    const localPaths: MathPath[] = [];
-    let lx = 0;
-    let ascent = 0;
-    let descent = 0;
-    let pendingBase: { text: string; font: MathFont; sizePt: number } | null = null;
-
-    function flushBase(): void {
-      if (!pendingBase) return;
-      const w = pendingBase.font === "Symbol" ? pendingBase.text.length * 0.6 * pendingBase.sizePt : helveticaWidthPt(pendingBase.text, pendingBase.sizePt);
-      localRuns.push({ text: pendingBase.text, font: pendingBase.font, sizePt: pendingBase.sizePt, xPt: lx, yPt: 0 });
-      lx += w;
-      ascent = Math.max(ascent, pendingBase.sizePt * 0.8);
-      descent = Math.max(descent, pendingBase.sizePt * 0.2);
-      pendingBase = null;
-    }
-
-    function parseExprFromString(str: string, sizePt: number): MathBox {
-      const savedInput = input;
-      const savedPos = pos;
-      input = str.replace(/\s+/g, " ").trim();
-      pos = 0;
-      const box = parseExpr(sizePt);
-      input = savedInput;
-      pos = savedPos;
-      return box;
-    }
-
-    while (pos < input.length) {
-      const ch = input[pos]!;
-      if (ch === " " || ch === "~") {
-        flushBase();
-        lx += 0.25 * sizePt;
-        pos++;
-        continue;
+      case "rect": {
+        const x = Number(a.x ?? 0) || 0, y = Number(a.y ?? 0) || 0;
+        const w = Number(a.width ?? 0) || 0, h = Number(a.height ?? 0) || 0;
+        if (w <= 0 || h <= 0) break;
+        const corners = [apply(m, x, y), apply(m, x + w, y), apply(m, x + w, y + h), apply(m, x, y + h)];
+        if (next.fill) {
+          fillOp(next.fill);
+          ops += `${corners[0].map(f).join(" ")} m ${corners.slice(1).map((c) => c.map(f).join(" ") + " l").join(" ")} h f\n`;
+        }
+        if (next.stroke && next.strokeWidth > 0 && a.fill === "none") {
+          strokeOp(next.stroke, next.strokeWidth * scaleOf(m));
+          ops += `${corners[0].map(f).join(" ")} m ${corners.slice(1).map((c) => c.map(f).join(" ") + " l").join(" ")} h S\n`;
+        }
+        break;
       }
-      if (ch === "}") break;
-      if (ch === "^" || ch === "_") {
-        flushBase();
-        const isSup = ch === "^";
-        pos++;
-        const inner = parseGroup();
-        const subBox = parseExprFromString(inner, sizePt * 0.7);
-        const yOff = isSup ? sizePt * 0.45 : -sizePt * 0.18;
-        for (const r of subBox.runs) localRuns.push({ ...r, xPt: r.xPt + lx, yPt: r.yPt + yOff });
-        for (const rl of subBox.rules) localRules.push({ ...rl, xPt: rl.xPt + lx, yPt: rl.yPt + yOff });
-        for (const p of subBox.paths ?? []) {
-          localPaths.push({ widthPt: p.widthPt, points: p.points.map((pt) => ({ xPt: pt.xPt + lx, yPt: pt.yPt + yOff })) });
-        }
-        lx += subBox.widthPt;
-        ascent = Math.max(ascent, yOff + subBox.ascentPt);
-        descent = Math.max(descent, -yOff + subBox.descentPt);
-        continue;
+      case "line": {
+        const color = next.stroke ?? next.fill;
+        const sw = next.strokeWidth;
+        if (!color || sw <= 0) break;
+        const p1 = apply(m, Number(a.x1 ?? 0) || 0, Number(a.y1 ?? 0) || 0);
+        const p2 = apply(m, Number(a.x2 ?? 0) || 0, Number(a.y2 ?? 0) || 0);
+        strokeOp(color, sw * scaleOf(m));
+        ops += `${p1.map(f).join(" ")} m ${p2.map(f).join(" ")} l S\n`;
+        break;
       }
-      if (ch === "\\") {
-        pos++;
-        let cmd = "\\";
-        while (pos < input.length && /[a-zA-Z]/.test(input[pos]!)) { cmd += input[pos]; pos++; }
-        while (pos < input.length && input[pos] === " ") pos++;
-        if (cmd === "\\frac") {
-          flushBase();
-          const numSrc = parseGroup();
-          const denSrc = parseGroup();
-          const numBox = parseExprFromString(numSrc, sizePt * 0.75);
-          const denBox = parseExprFromString(denSrc, sizePt * 0.75);
-          const w = Math.max(numBox.widthPt, denBox.widthPt) + sizePt * 0.2;
-          const gap = sizePt * 0.1;
-          const ruleT = Math.max(0.5, sizePt * 0.04);
-          const numAscent = gap + numBox.ascentPt + ruleT;
-          const denDescent = gap + denBox.descentPt + ruleT;
-          const numBaselineY = gap + ruleT + numBox.descentPt;
-          const denBaselineY = -(gap + ruleT + denBox.ascentPt);
-          for (const r of numBox.runs) localRuns.push({ ...r, xPt: r.xPt + lx + (w - numBox.widthPt) / 2, yPt: r.yPt + numBaselineY });
-          for (const r of denBox.runs) localRuns.push({ ...r, xPt: r.xPt + lx + (w - denBox.widthPt) / 2, yPt: r.yPt + denBaselineY });
-          const shiftBox = (box: MathBox, dx: number, dy: number) => {
-            for (const rl of box.rules) localRules.push({ ...rl, xPt: rl.xPt + dx, yPt: rl.yPt + dy });
-            for (const p of box.paths ?? []) {
-              localPaths.push({ widthPt: p.widthPt, points: p.points.map((pt) => ({ xPt: pt.xPt + dx, yPt: pt.yPt + dy })) });
-            }
-          };
-          shiftBox(numBox, lx + (w - numBox.widthPt) / 2, numBaselineY);
-          shiftBox(denBox, lx + (w - denBox.widthPt) / 2, denBaselineY);
-          localRules.push({ xPt: lx, yPt: -ruleT / 2, widthPt: w, heightPt: ruleT });
-          lx += w;
-          ascent = Math.max(ascent, numAscent);
-          descent = Math.max(descent, denDescent);
-          continue;
-        }
-        if (cmd === "\\sqrt") {
-          flushBase();
-          const innerSrc = parseGroup();
-          const innerBox = parseExprFromString(innerSrc, sizePt * 0.95);
-          const sw = Math.max(0.7, sizePt * 0.075);
-          const top = innerBox.ascentPt + sizePt * 0.1;
-          const bot = -Math.max(innerBox.descentPt, sizePt * 0.18);
-          const x0 = lx;
-          const x1 = x0 + sizePt * 0.16;
-          const x2 = x0 + sizePt * 0.42;
-          const x3 = x2 + innerBox.widthPt + sizePt * 0.14;
-          localPaths.push({
-            widthPt: sw,
-            points: [
-              { xPt: x0, yPt: top - (top - bot) * 0.42 },
-              { xPt: x1, yPt: bot },
-              { xPt: x2, yPt: top },
-              { xPt: x3, yPt: top },
-            ],
-          });
-          const contentX = x2 + sizePt * 0.06;
-          for (const r of innerBox.runs) localRuns.push({ ...r, xPt: r.xPt + contentX, yPt: r.yPt });
-          for (const rl of innerBox.rules) localRules.push({ ...rl, xPt: rl.xPt + contentX, yPt: rl.yPt });
-          for (const p of innerBox.paths ?? []) {
-            localPaths.push({ widthPt: p.widthPt, points: p.points.map((pt) => ({ xPt: pt.xPt + contentX, yPt: pt.yPt })) });
-          }
-          lx = x3 + sizePt * 0.06;
-          ascent = Math.max(ascent, top + sw);
-          descent = Math.max(descent, -bot);
-          continue;
-        }
-        if (cmd === "\\left" || cmd === "\\right") continue;
-        if (cmd === "\\begin" || cmd === "\\end") { parseGroup(); continue; }
-        const mapped = SYMBOL_CMD[cmd];
-        if (mapped !== undefined) {
-          flushBase();
-          const w = mapped.length * 0.6 * sizePt;
-          localRuns.push({ text: mapped, font: "Symbol", sizePt, xPt: lx, yPt: 0 });
-          lx += w;
-          ascent = Math.max(ascent, sizePt * 0.85);
-          descent = Math.max(descent, sizePt * 0.15);
-          continue;
-        }
-        if (pendingBase) pendingBase.text += cmd;
-        else pendingBase = { text: cmd, font: "Helvetica", sizePt };
-        continue;
+      case "text": {
+        const txt = n.children.map((c) => c.text ?? "").join("");
+        if (!txt) break;
+        const fs = parseFloat(a["font-size"] ?? "1000") || 1000;
+        const [x, y] = apply(m, 0, 0);
+        runs.push({ text: txt, font: "Helvetica", sizePt: fs * scaleOf(m), xPt: x, yPt: y });
+        return;
       }
-      if (pendingBase) pendingBase.text += ch;
-      else pendingBase = { text: ch, font: "Helvetica", sizePt };
-      pos++;
     }
-    flushBase();
-    return { widthPt: lx, ascentPt: ascent, descentPt: descent, runs: localRuns, rules: localRules, paths: localPaths };
-  }
-
-  const main = parseExpr(baseSizePt);
-  runs.push(...main.runs);
-  rules.push(...main.rules);
-  return { widthPt: main.widthPt, ascentPt: main.ascentPt, descentPt: main.descentPt, runs, rules, paths: main.paths };
+    for (const c of n.children) walk(c, next);
+  };
+  walk(r.tree, { m: base, fill: [0, 0, 0], stroke: [0, 0, 0], strokeWidth: 0 });
+  return {
+    widthPt: r.widthEm * baseSizePt,
+    ascentPt: r.heightEm * baseSizePt,
+    descentPt: r.depthEm * baseSizePt,
+    runs,
+    rules: [],
+    paths: [],
+    vector: ops,
+  };
 }
 
 /** Padding of the PDF math chip, shared by paint and line layout. */

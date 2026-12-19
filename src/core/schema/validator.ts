@@ -4,6 +4,25 @@
  * Also validates LaTeX equation nodes (simple subset).
  */
 import type { PortableDocument, BlockNode, InlineNode } from "../model/types.js";
+import { latexSafetyErrors, validateLatex } from "../equation/index.js";
+import { mathEngine } from "../math/registry.js";
+
+/**
+ * LaTeX checks. Structural by default (fast, no TeX parse); with `parse` the
+ * formula is also parsed by MathJax, which reports unknown commands, bad
+ * environments, misplaced `&`… (same result as the editor's live check).
+ */
+function checkLatex(latex: unknown, path: string, err: (path: string, code: string, message: string) => void, parse: boolean): void {
+  if (typeof latex !== "string") {
+    err(`${path}/latex`, "required", "equation latex required");
+    return;
+  }
+  const found = parse ? validateLatex(latex).errors : latexSafetyErrors(latex);
+  for (const e of found) {
+    const message = e.code === "required" ? "equation latex required" : e.code === "too-long" ? "equation too long (max 2000 chars)" : `${e.message} in LaTeX: ${latex.slice(0, 30)}`;
+    err(`${path}/latex`, e.code, message);
+  }
+}
 
 export interface ValidationError {
   path: string;
@@ -20,6 +39,13 @@ export interface ValidationResult {
 export interface ValidateOptions {
   strict?: boolean;
   maxErrors?: number;
+  /**
+   * Also parse every formula with MathJax (default false: structural checks only).
+   * Needs the math engine: always loaded on the server entry; in the browser
+   * `await loadMathEngine()` first, otherwise a single `latex-parse-skipped`
+   * warning is reported and only structural checks run.
+   */
+  latexParse?: boolean;
 }
 
 const MAX_ERRORS = 100;
@@ -28,10 +54,15 @@ export function validateDocument(doc: PortableDocument, opts: ValidateOptions = 
   const errors: ValidationError[] = [];
   const strict = opts.strict ?? true;
   const seenIds = new Set<string>();
+  const latexParse = opts.latexParse === true && mathEngine() !== null;
 
   function err(path: string, code: string, message: string, severity: ValidationError["severity"] = "error"): void {
     if (errors.length >= (opts.maxErrors ?? MAX_ERRORS)) return;
     errors.push({ path, code, message, severity });
+  }
+
+  if (opts.latexParse && !latexParse) {
+    err("", "latex-parse-skipped", "latexParse requested but the math engine is not loaded (await loadMathEngine()); structural LaTeX checks only", "warn");
   }
 
   // envelope
@@ -86,24 +117,7 @@ export function validateDocument(doc: PortableDocument, opts: ValidateOptions = 
       if (node.href && /^javascript:/i.test(node.href)) err(`${path}/href`, "unsafe-url", "javascript: url forbidden");
       if (Array.isArray(node.children)) node.children.forEach((c, i) => validateInline(c as InlineNode, `${path}/children/${i}`));
     }
-    if (node.type === "equation") {
-      if (typeof node.latex !== "string" || !node.latex.trim()) err(`${path}/latex`, "required", "equation latex required");
-      else {
-        if (node.latex.length > 2000) err(`${path}/latex`, "too-long", "equation too long (max 2000 chars)");
-        // Simple LaTeX subset allowlist: letters, numbers, \command, {}, ^_, +-=/*, (), [], fractions, sqrt, greek, etc.
-        // For v1 we allow most printable except dangerous control sequences like \input, \write, \def, \include.
-        const forbidden = ["\\input", "\\write", "\\def", "\\include", "\\catcode", "\\openout", "\\immediate"];
-        if (forbidden.some((f) => node.latex.includes(f))) err(`${path}/latex`, "forbidden-command", `forbidden LaTeX command in ${node.latex.slice(0, 30)}`);
-        // Balanced braces check (simple)
-        let depth = 0;
-        for (const ch of node.latex) {
-          if (ch === "{") depth++;
-          if (ch === "}") depth--;
-          if (depth < 0) break;
-        }
-        if (depth !== 0) err(`${path}/latex`, "unbalanced-braces", "unbalanced braces in LaTeX");
-      }
-    }
+    if (node.type === "equation") checkLatex(node.latex, path, err, latexParse);
   }
 
   function validateBlock(node: BlockNode, path: string): void {
@@ -161,21 +175,7 @@ export function validateDocument(doc: PortableDocument, opts: ValidateOptions = 
           if (Array.isArray(col.blocks)) col.blocks.forEach((b, bi) => validateBlock(b, `${path}/columns/${i}/blocks/${bi}`));
         });
     }
-    if (node.type === "equation-block") {
-      if (typeof node.latex !== "string" || !node.latex.trim()) err(`${path}/latex`, "required", "equation latex required");
-      else {
-        if (node.latex.length > 2000) err(`${path}/latex`, "too-long", "equation too long (max 2000 chars)");
-        const forbidden = ["\\input", "\\write", "\\def", "\\include"];
-        if (forbidden.some((f) => node.latex.includes(f))) err(`${path}/latex`, "forbidden-command", "forbidden LaTeX command");
-        let depth = 0;
-        for (const ch of node.latex) {
-          if (ch === "{") depth++;
-          if (ch === "}") depth--;
-          if (depth < 0) break;
-        }
-        if (depth !== 0) err(`${path}/latex`, "unbalanced-braces", "unbalanced braces");
-      }
-    }
+    if (node.type === "equation-block") checkLatex(node.latex, path, err, latexParse);
   }
 
   if (doc.root?.children) {

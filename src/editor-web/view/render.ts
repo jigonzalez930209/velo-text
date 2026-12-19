@@ -104,7 +104,7 @@ function renderBlock(block: BlockNode, resolve?: RenderOptions["resolveAssetUrl"
       return `<hr data-node-id="${id}" data-node-type="horizontal-rule" />`;
     case "equation-block": {
       const latex = escapeAttr((block as unknown as { latex: string }).latex ?? "");
-      const inner = latexToHtml((block as unknown as { latex: string }).latex ?? "");
+      const inner = latexToHtml((block as unknown as { latex: string }).latex ?? "", { display: true });
       return `<div data-node-id="${id}" data-node-type="equation-block" contenteditable="false" class="pde-equation pde-equation--block" role="math" aria-label="${latex}" data-latex="${latex}">${inner}</div>`;
     }
     default:
@@ -142,7 +142,7 @@ function renderInline(inline: InlineNode, resolve?: RenderOptions["resolveAssetU
     case "equation": {
       const latex = (inline as unknown as { latex: string }).latex ?? "";
       const display = (inline as unknown as { display?: boolean }).display;
-      const inner = latexToHtml(latex);
+      const inner = latexToHtml(latex, { display: display === true });
       const cls = display ? "pde-equation pde-equation--block" : "pde-equation";
       return `<span data-node-id="${inline.id}" data-node-type="equation" contenteditable="false" class="${cls}" role="math" tabindex="0" aria-label="${escapeAttr(latex)}" data-latex="${escapeAttr(latex)}">${inner}</span>`;
     }

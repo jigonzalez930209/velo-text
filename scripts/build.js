@@ -22,13 +22,15 @@ for (const ep of entrypoints) {
   else console.log(`[build] ok ${ep}`);
 }
 
-// verify zero runtime deps
-const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-if (Object.keys(pkg.dependencies ?? {}).length !== 0) {
-  console.error("[build] ERROR: dependencies must be zero for distribution");
+// verify runtime deps are limited to the allowlist (MathJax only)
+import { execFileSync } from "node:child_process";
+try {
+  execFileSync(process.execPath, [path.join(root, "scripts/check-deps.js")], { stdio: "inherit" });
+} catch {
+  console.error("[build] ERROR: runtime dependencies outside the allowlist");
   process.exit(1);
 }
-console.log("[build] zero runtime deps verified");
+console.log("[build] runtime deps verified");
 
 // hash deterministic check
 import crypto from "node:crypto";

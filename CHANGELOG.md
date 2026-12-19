@@ -4,11 +4,44 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and [
 
 ## [Unreleased]
 
+## [1.1.0] — 2026-12-18
+
+### Breaking
+- **Runtime dependency added: MathJax 4** (`@mathjax/src`, `@mathjax/mathjax-newcm-font`, `@mathjax/mathjax-mhchem-font-extension`, all `4.1.3`). The package is no longer zero-dependency; `check:zero-deps` is replaced by `check:deps` (pinned MathJax allowlist).
+- `latexToHtml` now returns MathJax SVG instead of `<sup>`/`.pde-frac`/`.pde-sqrt` markup; those CSS classes were removed from `equationCss`.
+- `validateLatex` reports real TeX parse errors (`unknown-command`, `parse-error`, …); unknown commands are no longer accepted.
+- PDF diagnostic `pdf-latex-unmapped` is replaced by `pdf-latex-invalid`; `MathBox` gains `vector`/`error` and no longer uses Helvetica/Symbol runs for math.
+
 ### Added
+- LaTeX equations typeset by MathJax 4 in one isomorphic, synchronous engine (`src/core/math`) used by the editor, validation and all exporters, on server and client: AMS environments, matrices, `cases`, `\mathbb`/`\mathcal`/`\mathfrak`, `\ce{}` (mhchem), `\color`, `\cancel`, stretchy delimiters
+- PDF: equations drawn as vector glyph outlines (identical to the editor rendering)
+- DOCX: native, editable Word equations (OMML) — `latexToOmml`
+- ODT: embedded MathML formula objects, editable in LibreOffice Math. The MathML is adapted to LibreOffice's importer (single `<mrow>`, fences for `cases`/matrices, mhchem arrows and subscripts, `\binom`, accents, `\mathbb`/`\mathcal`/`\mathfrak` as Unicode letters), verified by rendering with LibreOffice 26.2
+- DOCX/ODT: mhchem arrows mapped from MathJax private-use glyphs to standard Unicode; `\mathbb`, `\mathcal`, `\mathbf`… keep their style in OMML (`m:scr`/`m:sty`)
+- `renderLatex`, `checkLatex`, `latexToMathml`, `MATH_PACKAGES` in the public API
+- Equation dialog shows the TeX error live and refuses to insert invalid LaTeX
 - CLI `npx velo-text@beta skill` / `pnpx velo-text@beta skill` installs the agent skill into `.cursor/skills` and `.agents/skills`
 - Four document faces (Velo Sans / Serif / Mono / Display): same TTF in the editor and PDF FontFile2
+- Lazy loading in the browser: MathJax, extended glyph ranges and the OFL font bytes load with `import()`, so bundlers split them out (editor initial chunk ≈ 180 KB instead of ≈ 26 MB). Equations show their source until MathJax arrives, then re-render. Server entries stay eager and synchronous. New: `loadMathEngine`, `onMathEngineReady`, `onMathEngineChange`, `loadExtendedMathFonts`, `loadDocumentFonts`, `documentFontsLoaded`, `loadExportAssets`
+- `validateDocument(doc, { latexParse: true })` parses formulas with MathJax (default stays structural)
+- PDF diagnostic `pdf-latex-unmapped-char`: formula text the PDF cannot encode (e.g. CJK in `\text{}`)
+- ODT keeps `marks.fontSizePt` on text and formulas follow the size of the text before them
+- Text width uses a precomputed OFL metrics table (`src/fonts/ofl-metrics.ts`, checked against the fonts at build time)
+
+### Fixed
+- DOCX `docProps/core.xml` declares the `xsi` namespace; ODT `content.xml`/`meta.xml` declare `table`/`meta` namespaces (strict XML parsers rejected them)
+- Inline equations keep `display` when the editor re-reads the DOM
+- `\label` no longer fails (TeX state is reset per formula)
+- DOCX: the body of `∑`/`∫` ends at the next relation (`∑ xᵢ = 5` keeps `= 5` outside)
+- Equation dialog inserted at the start of the document instead of the caret (typing in the dialog moved the selection); its TeX error was only visible in the Preview tab
+- DOCX: `\lim`, `\sin`, `\max`, `\log`… are written as `m:func` (name + argument), as Word does; LibreOffice nested them wrongly before. `\mathbb`/`\mathcal`/`\mathfrak`/`\mathbf` letters are written as Unicode math letters (ℝ 𝓛 𝔤 𝐯), so readers that ignore `m:scr`/`m:sty` still show them
+- Math engine was rebuilt on every uncached render (and re-registered MathJax's document handler each time)
+- ODT formulas were scaled to an estimated frame size, shrinking short formulas; LibreOffice now sizes the frame (and `MathBaselineAlignment` is set)
+- Schema validator: `\definecolor` is no longer mistaken for `\def`, escaped `\{`/`\}` no longer count as braces; inline and block equations share one rule set
 
 ### Changed
+- Package root has `browser` and `node` conditions: bundlers get the lazy entry (`dist/public-api/index.js`), Node gets `dist/public-api/node.js` (MathJax and fonts loaded eagerly)
+- `ensureDocumentFonts(doc)` returns a `Promise` (it loads the font bytes first when needed)
 - Toolbar and table chrome wrap instead of nested horizontal scroll
 - Chrome metrics via `--pde-icon-size` / `--pde-control-size` (default 16px / 28px); hosts override on `[data-pde-theme]`
 - Table/column chrome docks in the main toolbar when present; row/column ops and row height are dropdowns
@@ -145,18 +178,17 @@ First public **beta** on npm (`velo-text@beta`). Treat it as a trial API: layout
 ### Security
 - HTML paste allowlist, `javascript:` blocked, SVG sanitization, Zip bomb limits, S3 scoped keys, tenant isolation
 
-[1.0.0-beta.0]: https://github.com/velo-text/velo-text/releases/tag/v1.0.0-beta.0
-[0.1.0]: https://github.com/velo-text/velo-text/releases/tag/v0.1.0
-[1.0.0-beta.1]: https://github.com/velo-text/velo-text/releases/tag/v1.0.0-beta.1
-[1.0.0-beta.2]: https://github.com/velo-text/velo-text/releases/tag/v1.0.0-beta.2
-[1.0.0-beta.3]: https://github.com/velo-text/velo-text/releases/tag/v1.0.0-beta.3
-[1.0.0-beta.4]: https://github.com/velo-text/velo-text/releases/tag/v1.0.0-beta.4
-[1.0.0-beta.5]: https://github.com/velo-text/velo-text/releases/tag/v1.0.0-beta.5
-[1.0.0-beta.6]: https://github.com/velo-text/velo-text/releases/tag/v1.0.0-beta.6
-[1.0.0-beta.7]: https://github.com/velo-text/velo-text/releases/tag/v1.0.0-beta.7
-[1.0.0-beta.8]: https://github.com/velo-text/velo-text/releases/tag/v1.0.0-beta.8
-[1.0.0]: https://github.com/velo-text/velo-text/releases/tag/v1.0.0
-[1.0.1]: https://github.com/velo-text/velo-text/releases/tag/v1.0.1
-[1.0.2]: https://github.com/velo-text/velo-text/releases/tag/v1.0.2
-[1.0.3]: https://github.com/velo-text/velo-text/releases/tag/v1.0.3
-[1.0.4]: https://github.com/velo-text/velo-text/releases/tag/v1.0.4
+[1.0.0-beta.1]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.0.0-beta.1
+[1.0.0-beta.3]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.0.0-beta.3
+[1.0.0-beta.4]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.0.0-beta.4
+[1.0.0-beta.5]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.0.0-beta.5
+[1.0.0-beta.6]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.0.0-beta.6
+[1.0.0-beta.7]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.0.0-beta.7
+[1.0.0-beta.8]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.0.0-beta.8
+[1.0.0]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.0.0
+[1.0.1]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.0.1
+[1.0.2]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.0.2
+[1.0.3]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.0.3
+[1.0.4]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.0.4
+[1.1.0]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.1.0
+[Unreleased]: https://github.com/jigonzalez930209/velo-text/compare/v1.1.0...HEAD

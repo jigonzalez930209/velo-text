@@ -2,10 +2,10 @@
 
 Releases go out **only from GitHub CI**. Do not publish from your laptop.
 
-Current version: **`1.0.4`** (npm dist-tag `beta`).
+Current version: **`1.1.0`** (npm dist-tag `latest`).
 
 ```bash
-pnpm add velo-text@beta
+pnpm add velo-text
 ```
 
 ## 1. One-time: npm token in GitHub
@@ -22,18 +22,18 @@ Nothing else. No `.npmrc` in the repo.
 On `main`, bump version then push the matching tag (that starts **Publish npm**):
 
 ```bash
-pnpm version:set 1.0.4
+pnpm version:set 1.1.0
 # edit CHANGELOG.md if needed
-git add -A && git commit -m "release: 1.0.4"
-git tag v1.0.4
+git add -A && git commit -m "release: 1.1.0"
+git tag v1.1.0
 git push origin HEAD
-git push origin v1.0.4
+git push origin v1.1.0
 ```
 
 `scripts/set-version.sh` writes `package.json` and the current-version docs. The git tag must equal `package.json` `version` (`v` + version).
 
 1. Runs checks (types, lint, unit, integration, security, PDF smoke).
-2. Publishes to [npmjs.com/package/velo-text](https://www.npmjs.com/package/velo-text) with tag `beta` (any `package.json` version that contains `-` uses `beta`; a clean `1.0.4` uses `latest`).
+2. Publishes to [npmjs.com/package/velo-text](https://www.npmjs.com/package/velo-text) with dist-tag `latest` for a clean version (`1.1.0`) or `beta` for a prerelease (any version with a `-`, e.g. `1.2.0-beta.0`).
 3. Creates a **GitHub Release** for that tag.
 
 Watch it: **Actions → Publish npm**.
@@ -52,6 +52,6 @@ The git tag must equal `package.json` `version` (`v` + version).
 
 ## After it is green
 
-- Install: `pnpm add velo-text@beta`
-- Next beta: bump to `1.0.4`, commit, tag `v1.0.4`, push the tag.
-- Stable 1.0: set version `1.0.4` (no `-beta`), tag `v1.0.4` → CI publishes `latest`.
+- Install: `pnpm add velo-text` (`latest`); prereleases with `pnpm add velo-text@beta`.
+- Next release: `pnpm version:set <x.y.z>`, commit, merge, then tag `v<x.y.z>` and push the tag.
+- Prerelease: `pnpm version:set <x.y.z>-beta.N` → CI publishes it under `beta`, `latest` is untouched.

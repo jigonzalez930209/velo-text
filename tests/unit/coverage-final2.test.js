@@ -52,9 +52,9 @@ test("inspectVariables: tables and nested lists", () => {
 
 test("parseMath: group with command args", () => {
   const m1 = parseMath("\\sqrt{\\alpha}");
-  assert(m1.runs.some((r) => r.font === "Symbol"), "greek inside sqrt");
+  assert(!m1.error && m1.vector.length > 0, "greek inside sqrt");
   const m2 = parseMath("\\frac{a}{\\frac{c}{d}}");
-  assert(m2.runs.length >= 2);
+  assert(m2.descentPt > parseMath("\\frac{a}{b}").descentPt, "nested fraction is deeper");
   const m3 = parseMath("x_{i} + y^{j}");
-  assert(m3.runs.length >= 3);
+  assert(!m3.error && m3.widthPt > 0);
 });

@@ -1,49 +1,50 @@
-# Public API report
-
-Generated from `src/public-api`. Treat this as a catalog; the [overview](/api/overview) is the map.
-
-Generated: 2026-08-27T15:14:02.669Z
+# Public API Report — velo-text v1.1.0
+Generated: 2026-12-19T11:01:17.955Z
 
 ## Exports from `src/public-api`
-- `AssetRef`
-- `AssetResolver`
-- `BinarySink`
-- `BlockNode`
-- `Clock`
+- `COLUMN_PRESETS`
+- `DOCUMENT_FONTS`
 - `DocxWriter`
-- `EquationBlockNode`
+- `Editor`
+- `EditorOptions`
 - `ExportFormat`
+- `ExportPdfResult`
 - `ExportRequest`
 - `ExportResult`
 - `History`
 - `IconName`
 - `IconOptions`
-- `IdGenerator`
-- `InlineEquationNode`
-- `InlineNode`
+- `MATH_PACKAGES`
+- `MAX_LATEX_LENGTH`
 - `OdtWriter`
-- `PageSettings`
+- `PDF_FILL_OPTIONS`
+- `PdfDiag`
 - `PdfWriter`
-- `PortableDocument`
-- `RangeSelection`
-- `Selection`
-- `TextNode`
-- `VariableNode`
+- `PluginDef`
+- `ThemeName`
+- `ThemeTokens`
 - `XmlWriter`
 - `ZipWriter`
 - `allThemesCss`
 - `assertValid`
 - `canonicalBytes`
 - `canonicalStringify`
+- `checkLatex`
+- `clampTableSize`
+- `collectOutline`
+- `collectPdfDiagnostics`
 - `contentHashHex`
 - `crc32`
 - `createCollapsedSelection`
+- `createColumns`
 - `createDocument`
+- `createEditor`
 - `createEquation`
 - `createEquationBlock`
 - `createHeading`
 - `createIdGenerator`
 - `createImageBlock`
+- `createInMemoryRepository`
 - `createParagraph`
 - `createRangeSelection`
 - `createSystemClock`
@@ -51,47 +52,87 @@ Generated: 2026-08-27T15:14:02.669Z
 - `createText`
 - `createTransaction`
 - `createVariable`
+- `documentFontsCss`
+- `documentFontsLoaded`
+- `ensureDocumentFonts`
 - `equationCss`
 - `exportDocument`
+- `exportPdf`
+- `findTextHits`
 - `formatValue`
 - `getAllIcons`
 - `getCommand`
 - `getDimensions`
 - `getIconSvg`
+- `getNodeTypePlugin`
+- `getPlugin`
 - `iconCss`
 - `inspectVariables`
 - `intentToOperation`
 - `isAllowedMediaType`
 - `isCollapsed`
 - `isIdempotent`
+- `isPluginNodeType`
 - `latexToHtml`
+- `latexToMathml`
+- `latexToOmml`
 - `latexToPlainText`
 - `listCommands`
+- `listPlugins`
+- `loadDocumentFonts`
+- `loadExportAssets`
+- `loadExtendedMathFonts`
+- `loadMathEngine`
+- `makeToolbarNavigable`
 - `mapSelectionThroughOps`
+- `mountVanillaEditor`
 - `normalizeDocument`
+- `onMathEngineChange`
+- `onMathEngineReady`
+- `openColumnsMenu`
+- `openMosaicPicker`
+- `openSizePicker`
+- `openTableMenu`
 - `parseVariableSource`
+- `placeOverlay`
+- `previewPdf`
 - `reconcileDom`
 - `registerCommand`
+- `registerFormatter`
+- `registerNodeType`
+- `registerPlugin`
+- `renderBlocksToHtml`
 - `renderDocumentToHtml`
+- `renderLatex`
 - `renderTemplate`
+- `replaceTextInDocument`
+- `resolveDocumentFont`
 - `safeResolve`
 - `sanitizeSvg`
 - `sniffImage`
 - `themeCss`
 - `themes`
 - `tokenizeVariablesInText`
+- `type MathRender`
+- `unregisterPlugin`
 - `validateDocument`
 - `validateLatex`
+- `validatePluginCoverage`
+- `wireToolbar`
 
 ## Entry points (package.json exports)
-- `.`: {"types":"./dist/public-api/index.d.ts","default":"./dist/public-api/index.js"}
+- `.`: {"types":"./dist/public-api/index.d.ts","browser":"./dist/public-api/index.js","node":"./dist/public-api/node.js","default":"./dist/public-api/node.js"}
 - `./core`: {"types":"./dist/core/model/index.d.ts","default":"./dist/core/model/index.js"}
 - `./template`: {"types":"./dist/template/index.d.ts","default":"./dist/template/index.js"}
 - `./export`: {"types":"./dist/export/index.d.ts","default":"./dist/export/index.js"}
 - `./editor-web`: {"types":"./dist/editor-web/index.d.ts","default":"./dist/editor-web/index.js"}
+- `./vanilla`: {"types":"./dist/adapters/vanilla.d.ts","default":"./dist/adapters/vanilla.js"}
+- `./backend`: {"types":"./dist/adapters/backend/index.d.ts","default":"./dist/adapters/backend/index.js"}
+- `./api-report`: {"types":"./dist/api-report/index.d.ts","default":"./dist/api-report/index.js"}
+- `./themes/*`: "./themes/*"
 
 ## Zero runtime dependencies
-PASS — no runtime deps
+FAIL
 
 ## Types
 - Main types: `dist/public-api/index.d.ts`

@@ -52,7 +52,7 @@ export function inlineToSegments(children: Inline[], sizePt: number, opts?: { he
     else if (c.type === "hard-break") { flush(); segs.push({ kind: "rule", widthPt: 0 }); }
     else if (c.type === "equation") {
       flush();
-      segs.push({ kind: "math", math: parseMath(c.latex ?? "", sizePt), sizePt });
+      segs.push({ kind: "math", math: parseMath(c.latex ?? "", sizePt, { display: (c as { display?: boolean }).display === true }), sizePt });
     } else if (c.type === "link") {
       for (const child of c.children ?? []) append(child.text ?? "", child.marks);
     }

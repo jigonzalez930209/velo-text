@@ -8,7 +8,7 @@ We are on **`1.0.0-beta`**. A frozen **1.0.0** needs the items in **Next**, not 
 
 **Core.** Versioned JSON AST, operations, normalize, canonical hash, history (document snapshot + ops), schema + validator.
 
-**Editor.** `contenteditable` host, IME, paste allowlist, tables (cells, align, col/row resize, merge/split), columns, images (drop, resize, align), LaTeX subset, four themes.
+**Editor.** `contenteditable` host, IME, paste allowlist, tables (cells, align, col/row resize, merge/split), columns, images (drop, resize, align), LaTeX via MathJax 4 (SVG in editor, vector PDF, OMML in DOCX, MathML in ODT), four themes.
 
 **Usability (track A — all `[x]`).** Command palette and slash menu, selection bubble, variable/link popovers, find/replace, template preview, outline, image-as-product, page preview, autosave/restore hooks, keyboard/`?` sheet and narrow viewport.
 
@@ -38,7 +38,6 @@ Ordered so each slice is testable without expanding the AST. **No new runtime np
 | --- | --- |
 | CRDT / comments / track changes | Second source of truth; breaks the single-AST rule |
 | Import arbitrary DOCX/ODT | Inverse of export; unbounded surface |
-| OfficeMath / OMML | LaTeX subset is enough for v1 |
 | Native OS print / Word headers-footers | Page preview already uses `document.page` + layout |
 | Extra themes, plugin marketplace, AI | Tokens + four presets are the contract |
 | Puppeteer / LO-in-the-browser / fat PDF kits | Exceeds the ~2 MB gzip budget; export is our writers |

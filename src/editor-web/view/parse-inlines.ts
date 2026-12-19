@@ -64,7 +64,7 @@ export function parseInlines(root: HTMLElement, idGen: IdGenerator, marks: TextM
         ...(el.getAttribute("data-fallback") ? { fallback: el.getAttribute("data-fallback")! } : {}),
       });
     } else if (ntype === "equation") {
-      out.push({ type: "equation", id: nodeId(el, idGen), latex: el.getAttribute("data-latex") ?? "" });
+      out.push({ type: "equation", id: nodeId(el, idGen), latex: el.getAttribute("data-latex") ?? "", ...(el.classList.contains("pde-equation--block") ? { display: true as const } : {}) });
     } else if (ntype === "link" || tag === "A") {
       out.push({ type: "link", id: nodeId(el, idGen), href: el.getAttribute("href") ?? "#", children: parseInlines(el, idGen, m, baseId) as never });
     } else if (tag === "IMG") {

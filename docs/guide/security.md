@@ -10,4 +10,4 @@ Full matrix (XSS, XXE, zip bombs, SSRF, prototype pollution, traversal): [Threat
 
 Fuzz: `scripts/fuzz.js` (LCG, reproducible seeds).
 
-CI: `pnpm run check:zero-deps`, `pnpm run lint` (no `window` in `src/core/**/*.ts`), `pnpm run test:security`.
+CI: `pnpm run check:deps` (MathJax-only allowlist), `pnpm run lint` (no `window` in `src/core/**/*.ts`), `pnpm run test:security`.

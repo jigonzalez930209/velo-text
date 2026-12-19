@@ -2,8 +2,10 @@
  * OdtWriter — Phase 8
  * ODF 1.3: mimetype STORE first, META-INF/manifest.xml, content.xml, styles.xml, meta.xml, settings.xml
  */
+import { loadExportAssets } from "../assets.js";
 import { XmlWriter } from "../xml/writer.js";
 import { ZipWriter } from "../zip/zipWriter.js";
+import { ODT_DEFAULT_SIZE_PT, writeFormulaFrame, writeFormulaManifest, writeFormulaParts, type OdtFormula } from "./formula.js";
 import type { PortableDocument, BinarySink, Clock } from "../../core/model/types.js";
 import { prepareExportImages } from "../images/prepare.js";
 
@@ -15,15 +17,23 @@ interface ResolvedAssetStub {
 
 export class OdtWriter {
   private readonly clock: Clock;
+  /** MathML of each equation found while building content.xml (Object N/). */
+  private formulas: OdtFormula[] = [];
+  /** Size (pt) of the text the next formula sits in: follows the paragraph's runs. */
+  private contextSizePt = ODT_DEFAULT_SIZE_PT;
   constructor(opts: { clock?: Clock } = {}) {
     this.clock = opts.clock ?? { nowIso: () => new Date().toISOString() };
   }
 
   async write(document: PortableDocument, assets: Record<string, ResolvedAssetStub> | null, sink: BinarySink): Promise<{ byteLength: number }> {
+    await loadExportAssets();
     const zip = new ZipWriter();
+    this.formulas = [];
+    const content = this.buildContent(document);
     zip.add("mimetype", "application/vnd.oasis.opendocument.text", { method: 0 });
     zip.add("META-INF/manifest.xml", this.buildManifest(document));
-    zip.add("content.xml", this.buildContent(document));
+    zip.add("content.xml", content);
+    writeFormulaParts(zip, this.formulas);
     zip.add("styles.xml", this.buildStyles(document));
     zip.add("meta.xml", this.buildMeta(document));
     zip.add("settings.xml", this.buildSettings());
@@ -52,6 +62,7 @@ export class OdtWriter {
     w.selfClose("manifest:file-entry", { "manifest:full-path": "styles.xml", "manifest:media-type": "text/xml" });
     w.selfClose("manifest:file-entry", { "manifest:full-path": "meta.xml", "manifest:media-type": "text/xml" });
     w.selfClose("manifest:file-entry", { "manifest:full-path": "settings.xml", "manifest:media-type": "text/xml" });
+    writeFormulaManifest(w, this.formulas.length);
     for (const [id, a] of Object.entries(doc.assets ?? {})) {
       const ext = a.mediaType.split("/")[1]!.replace("svg+xml", "svg");
       w.selfClose("manifest:file-entry", { "manifest:full-path": `Pictures/${id}.${ext}`, "manifest:media-type": a.mediaType });
@@ -70,8 +81,20 @@ export class OdtWriter {
       "xmlns:style": "urn:oasis:names:tc:opendocument:xmlns:style:1.0",
       "xmlns:svg": "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0",
       "xmlns:xlink": "http://www.w3.org/1999/xlink",
+      "xmlns:table": "urn:oasis:names:tc:opendocument:xmlns:table:1.0",
       "office:version": "1.3",
     });
+    // Automatic text styles, one per font size used by text runs (marks.fontSizePt).
+    const sizes = collectFontSizes(doc.root.children);
+    if (sizes.length) {
+      w.open("office:automatic-styles");
+      for (const pt of sizes) {
+        w.open("style:style", { "style:name": sizeStyleName(pt), "style:family": "text" });
+        w.selfClose("style:text-properties", { "fo:font-size": `${pt}pt` });
+        w.close();
+      }
+      w.close();
+    }
     w.open("office:body").open("office:text");
     for (const block of doc.root.children) this.writeBlock(w, block as unknown as Record<string, unknown>, doc);
     w.close().close().close();
@@ -81,6 +104,7 @@ export class OdtWriter {
   private writeBlock(w: XmlWriter, block: Record<string, unknown>, doc: PortableDocument): void {
     switch (block.type as string) {
       case "paragraph": {
+        this.contextSizePt = ODT_DEFAULT_SIZE_PT;
         w.open("text:p", { "text:style-name": "Standard" });
         for (const inl of (block.children as Array<Record<string, unknown>>) ?? []) this.writeInline(w, inl, doc);
         w.close();
@@ -172,10 +196,12 @@ export class OdtWriter {
         w.open("text:p", { "text:style-name": "Horizontal_20_Line" }).text("---").close();
         break;
       case "equation-block": {
-        // ODT does not have native LaTeX; use a styled paragraph with the raw LaTeX as fallback
-        // Future: embed MathML if an ODT consumer requires it
+        this.contextSizePt = ODT_DEFAULT_SIZE_PT;
+        // Native ODF formula object (MathML); invalid LaTeX falls back to the source text.
         w.open("text:p", { "text:style-name": "Equation" });
-        w.open("text:span", { "text:style-name": "Equation" }).text(`$${block.latex as string}$`).close();
+        if (!this.writeFormula(w, block.latex as string, true)) {
+          w.open("text:span", { "text:style-name": "Equation" }).text(`$${block.latex as string}$`).close();
+        }
         w.close();
         break;
       }
@@ -184,16 +210,25 @@ export class OdtWriter {
     }
   }
 
+  private writeFormula(w: XmlWriter, latex: string, display: boolean): boolean {
+    return writeFormulaFrame(w, latex, display, this.formulas, this.contextSizePt);
+  }
+
   private writeInline(w: XmlWriter, inl: Record<string, unknown>, doc: PortableDocument): void {
     if (inl.type === "text") {
       const txt = inl.text as string;
       const marks = inl.marks as Record<string, unknown> | undefined;
-      const hasMarks = marks && Object.keys(marks).length > 0;
+      const size = validSize(marks?.fontSizePt);
+      // Formulas after this run take its size (same rule as the editor and PDF).
+      this.contextSizePt = size ?? ODT_DEFAULT_SIZE_PT;
+      const hasMarks = marks && Object.keys(marks).some((k) => k !== "fontSizePt");
+      if (size) w.open("text:span", { "text:style-name": sizeStyleName(size) });
       if (hasMarks) {
         w.open("text:span", { "text:style-name": "Strong" });
         w.text(txt);
         w.close();
       } else w.text(txt);
+      if (size) w.close();
     } else if (inl.type === "variable") {
       w.text(inl.source as string);
     } else if (inl.type === "link") {
@@ -209,8 +244,9 @@ export class OdtWriter {
         .selfClose("draw:image", { "xlink:href": `Pictures/${inl.assetId as string}.${ext}` })
         .close();
     } else if (inl.type === "equation") {
-      // Inline equation — render as styled span with LaTeX fallback
-      w.open("text:span", { "text:style-name": "Equation" }).text(`$${inl.latex as string}$`).close();
+      if (!this.writeFormula(w, inl.latex as string, inl.display === true)) {
+        w.open("text:span", { "text:style-name": "Equation" }).text(`$${inl.latex as string}$`).close();
+      }
     } else w.text(`[${inl.type as string}]`);
   }
 
@@ -231,13 +267,25 @@ export class OdtWriter {
       w.selfClose("style:paragraph-properties", { "fo:text-align": a });
       w.close();
     }
+    // Display equations: centered paragraph with vertical breathing room.
+    w.open("style:style", { "style:name": "Equation", "style:family": "paragraph", "style:parent-style-name": "Standard" });
+    w.selfClose("style:paragraph-properties", { "fo:text-align": "center", "fo:margin-top": "0.2cm", "fo:margin-bottom": "0.2cm" });
+    w.close();
+    // Formula frames: as-char, vertical position from the baseline (see MathBaselineAlignment).
+    w.open("style:style", { "style:name": "Formula", "style:family": "graphic" });
+    w.selfClose("style:graphic-properties", { "style:vertical-pos": "from-top", "style:vertical-rel": "baseline" });
+    w.close();
+    // Fallback text for invalid LaTeX.
+    w.open("style:style", { "style:name": "Equation", "style:family": "text" });
+    w.selfClose("style:text-properties", { "style:font-name": "Liberation Mono", "fo:font-family": "monospace" });
+    w.close();
     w.close().close();
     return w.toString();
   }
 
   private buildMeta(doc: PortableDocument): string {
     const w = new XmlWriter().declaration();
-    w.open("office:document-meta", { "xmlns:office": "urn:oasis:names:tc:opendocument:xmlns:office:1.0", "office:version": "1.3" });
+    w.open("office:document-meta", { "xmlns:office": "urn:oasis:names:tc:opendocument:xmlns:office:1.0", "xmlns:meta": "urn:oasis:names:tc:opendocument:xmlns:meta:1.0", "office:version": "1.3" });
     w.open("office:meta");
     w.open("meta:creation-date").text(doc.createdAt).close();
     w.open("dc:title", { "xmlns:dc": "http://purl.org/dc/elements/1.1/" }).text((doc.metadata?.title as string) ?? "Untitled").close();
@@ -247,8 +295,44 @@ export class OdtWriter {
 
   private buildSettings(): string {
     const w = new XmlWriter().declaration();
-    w.open("office:document-settings", { "xmlns:office": "urn:oasis:names:tc:opendocument:xmlns:office:1.0", "office:version": "1.3" });
-    w.open("office:settings").close().close();
+    w.open("office:document-settings", {
+      "xmlns:office": "urn:oasis:names:tc:opendocument:xmlns:office:1.0",
+      "xmlns:config": "urn:oasis:names:tc:opendocument:xmlns:config:1.0",
+      "office:version": "1.3",
+    });
+    // Align each formula's baseline with the text baseline (LibreOffice uses the
+    // formula's own metrics; svg:y on the frame is only the fallback position).
+    w.open("office:settings").open("config:config-item-set", { "config:name": "ooo:configuration-settings" });
+    w.open("config:config-item", { "config:name": "MathBaselineAlignment", "config:type": "boolean" }).text("true").close();
+    w.close().close().close();
     return w.toString();
   }
+}
+
+function validSize(v: unknown): number | undefined {
+  return typeof v === "number" && Number.isFinite(v) && v > 0 && v <= 400 ? Math.round(v * 10) / 10 : undefined;
+}
+
+function sizeStyleName(pt: number): string {
+  return `T_size_${String(pt).replace(".", "_")}`;
+}
+
+/** Every distinct text size used in the document, in a stable order. */
+function collectFontSizes(nodes: unknown): number[] {
+  const found = new Set<number>();
+  const walk = (n: unknown): void => {
+    if (Array.isArray(n)) {
+      n.forEach(walk);
+      return;
+    }
+    if (!n || typeof n !== "object") return;
+    const o = n as Record<string, unknown>;
+    if (o.type === "text") {
+      const size = validSize((o.marks as { fontSizePt?: unknown } | undefined)?.fontSizePt);
+      if (size) found.add(size);
+    }
+    for (const v of Object.values(o)) if (v && typeof v === "object") walk(v);
+  };
+  walk(nodes);
+  return [...found].sort((a, b) => a - b);
 }

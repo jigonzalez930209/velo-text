@@ -23,7 +23,8 @@ Attackers, assets, and mitigations for paste, SVG, ZIP, S3, and variable paths. 
 | Prototype pollution | Block `__proto__`, `prototype`, `constructor` in `safeResolve`, own-property checks | `src/template/resolver/resolver.ts:12` |
 | Path traversal in ZIP | Sanitize entry names, reject `../`, control chars | `src/editor-web/clipboard/index.ts:85` |
 | Tenant isolation | Check `tenant_id` on every PG query, idempotency keys scoped | `migrations/001_init.sql:1`, `src/adapters/postgres-contract/index.ts:1` |
-| ReDoS in LaTeX | Length limit 2000, no backtracking regex | `src/core/equation/index.ts:12` |
+| ReDoS in LaTeX | Length limit 2000; MathJax `maxMacros` 1000 / `maxBuffer` 5 KB bound expansion | `src/core/math/engine.ts` |
+| Macro / markup injection in LaTeX | MathJax packages that define macros or emit markup (`newcommand`, `configmacros`, `require`, `autoload`, `html`, `href`) are not loaded; `validateLatex` rejects `\def`, `\input`, `\href`, `\require`… | `src/core/math/engine.ts`, `src/core/equation/index.ts` |
 
 ## Verification
 - `pnpm run test:security` — corpus in `tests/security/`

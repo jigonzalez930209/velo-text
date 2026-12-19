@@ -12,11 +12,23 @@ export interface PdfDiag {
 
 function latexGap(latex: string, path: string, out: PdfDiag[]): void {
   const box = parseMath(latex, 11);
-  const raw = box.runs.map((r) => r.text).join("");
-  if (raw.includes("\\")) {
+  if (box.error) {
     out.push({
-      code: "pdf-latex-unmapped",
-      message: `LaTeX command left as text in PDF: ${latex.slice(0, 80)}`,
+      code: "pdf-latex-invalid",
+      message: `Invalid LaTeX, shown as source text in PDF (${box.error}): ${latex.slice(0, 80)}`,
+      severity: "warning",
+      path,
+    });
+    return;
+  }
+  // Characters the math font lacks are drawn as Helvetica text (e.g. CJK inside
+  // \text{}): WinAnsi cannot encode some of them, so they would print as "?".
+  const missing = [...new Set(box.runs.flatMap((r) => findUnmappedPdfChars(r.text)))];
+  if (missing.length && !box.pending) {
+    const sample = missing.slice(0, 8).map((c) => `U+${(c.codePointAt(0) ?? 0).toString(16).toUpperCase()}`).join(", ");
+    out.push({
+      code: "pdf-latex-unmapped-char",
+      message: `Formula has ${missing.length} character(s) the PDF cannot draw (shown as ?): ${sample}${missing.length > 8 ? "…" : ""}`,
       severity: "warning",
       path,
     });

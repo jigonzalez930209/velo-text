@@ -53,7 +53,9 @@ export function bindCommands(s: EditorState) {
     s.container.focus();
     const sel = s.selection();
     let range: Range;
-    if (sel && sel.rangeCount) { range = sel.getRangeAt(0); range.collapse(false); }
+    const current = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+    // Only a caret inside the editor counts (a dialog's textarea may hold the selection).
+    if (current && s.container.contains(current.startContainer)) { range = current; range.collapse(false); }
     else { range = s.ownerDoc.createRange(); range.selectNodeContents(s.container); range.collapse(false); }
     range.insertNode(el);
     range.setStartAfter(el);

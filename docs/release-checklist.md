@@ -3,7 +3,7 @@
 v1 product export is **PDF, ODT, and DOCX** via `exportDocument`. LibreOffice/Word round-trip is still not a CI gate ([Roadmap](/guide/roadmap)).
 
 - [ ] `pnpm run check:types` passes (strict)
-- [ ] `pnpm run check:zero-deps` passes
+- [ ] `pnpm run check:deps` passes (runtime deps = pinned MathJax only)
 - [ ] `pnpm run lint` passes (core isolation)
 - [ ] `pnpm run build` produces deterministic `dist/` (hash stable with fixed clock)
 - [ ] `pnpm run test` unit + conformance + integration + `test:security`
@@ -17,10 +17,10 @@ v1 product export is **PDF, ODT, and DOCX** via `exportDocument`. LibreOffice/Wo
 - [ ] Performance budgets checked (`docs/perf-budgets.md`)
 - [ ] `docs/api-report.md` regenerated (`node scripts/generate-api-report.js`) and reviewed for semver
 - [ ] `migrations/` applied on staging PG and downgrade tested if needed
-- [ ] `CHANGELOG.md` updated, version bumped per semver (`1.0.4` for this trial)
+- [ ] `CHANGELOG.md` updated, version bumped per semver (`1.1.0` for this trial)
 - [ ] GitHub secret **`NPM_TOKEN`** set (never in git)
 - [ ] Push git tag `vX.Y.Z` (must match `package.json` version) → workflow **Publish npm**
-- [ ] Confirm npm `velo-text@beta` (or `@latest`) and the GitHub Release
+- [ ] Confirm npm `velo-text@latest` (or `@beta` for a prerelease) and the GitHub Release
 
 ## Remaining Office checks
 - [ ] Open and re-save in LibreOffice and Microsoft Word

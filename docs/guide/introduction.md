@@ -1,24 +1,26 @@
 # Introduction
 
-**velo-text** is a portable document library: one JSON AST, one editor, one export API for **PDF, ODT, and DOCX**. Runtime `dependencies` is `{}`.
+**velo-text** is a portable document library: one JSON AST, one editor, one export API for **PDF, ODT, and DOCX**. The only runtime dependency is MathJax (LaTeX).
 
-Current trial: **`1.0.4`** — `pnpm add velo-text@beta`. The API is not frozen. Install and token steps: [Publish to npm](/guide/publish). What is done vs next: [Roadmap](/guide/roadmap).
+Current version: **`1.1.0`** — `pnpm add velo-text`. The API is not frozen. Install and token steps: [Publish to npm](/guide/publish). What is done vs next: [Roadmap](/guide/roadmap).
 
 ## What it is
 
 - A **canonical document** (`PortableDocument`) — never HTML, Word, or PDF as source of truth.
 - A **pure core** (no `window` / `document` / `fs`) plus a `contenteditable` host.
 - Typed **variables** (`{{name}}`, paths, formatters, repeat rows).
-- Tables, columns, images (PNG/JPEG/WebP/SVG), simple LaTeX.
+- Tables, columns, images (PNG/JPEG/WebP/SVG), LaTeX equations (MathJax 4).
 - The **same** `exportDocument` call in the browser or on Node.
 
 ## What it is not (yet)
 
-Real-time collaboration, import of arbitrary Word/LibreOffice files, OfficeMath, embedded TTF in PDF, or pixel-perfect Word layout. PostgreSQL and S3 are **ports** (SQL + SigV4), not bundled drivers. See [Roadmap](/guide/roadmap).
+Real-time collaboration, import of arbitrary Word/LibreOffice files, embedded TTF in PDF, or pixel-perfect Word layout. PostgreSQL and S3 are **ports** (SQL + SigV4), not bundled drivers. See [Roadmap](/guide/roadmap).
 
-## Zero-dependency contract
+## Dependency contract
 
-`package.json:dependencies === {}` — `pnpm run check:zero-deps` in CI. Dev tools (`typescript`, `vitepress`, `c8`) are `devDependencies` only.
+The only runtime dependency is **MathJax 4** (`@mathjax/src`, `@mathjax/mathjax-newcm-font`, `@mathjax/mathjax-mhchem-font-extension`, pinned to one exact version). It is mandatory: it typesets every LaTeX equation in the editor, the PDF, DOCX (OMML) and ODT (MathML). `pnpm run check:deps` in CI rejects any other runtime package. Dev tools (`typescript`, `vitepress`, `c8`) are `devDependencies` only.
+
+The same code runs on the **server** (Node: export, backend fill) and on the **client** (browser editor). The math engine is synchronous and DOM-free, so equations render identically in both. See [Equation API](/api/equation).
 
 ## How to read these docs
 
@@ -35,7 +37,7 @@ Real-time collaboration, import of arbitrary Word/LibreOffice files, OfficeMath,
 ## Install
 
 ```bash
-pnpm add velo-text@beta
+pnpm add velo-text
 ```
 
 Node `>= 18`. This repo uses **pnpm `11.24.0`** only (`packageManager`).

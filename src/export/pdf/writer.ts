@@ -3,6 +3,7 @@
  * Deterministic PDF with real text positioning, LaTeX equations (Helvetica + Symbol),
  * tables (grid + cell text) and PNG/JPEG images as XObjects.
  */
+import { loadExportAssets } from "../assets.js";
 import type { PortableDocument, BinarySink, Clock, IdGenerator } from "../../core/model/types.js";
 import type { DecodedImage } from "./image.js";
 import { prepareExportImages } from "../images/prepare.js";
@@ -27,6 +28,7 @@ export class PdfWriter {
     sink: BinarySink,
     assets?: Record<string, { id: string; mediaType: string; data: Uint8Array; widthPx?: number; heightPx?: number }>,
   ): Promise<PdfWriteResult> {
+    await loadExportAssets({ fonts: true });
     void this.idGenerator;
     void PDF_BASE_FONTS;
     const doc: PortableDocument =

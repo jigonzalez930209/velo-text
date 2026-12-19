@@ -11,11 +11,11 @@ description: >-
 
 # velo-text (full library)
 
-**1.0.0-beta.x** — install `velo-text@beta` until 1.0.0. Node >= 18. **Zero runtime dependencies.** Do not add React/Vue/pg/S3 SDKs to this package; they belong in the host app.
+**1.1.x** — install `velo-text` (npm `latest`). Node >= 18. **One runtime dependency: MathJax** (LaTeX), installed with the package. Do not add React/Vue/pg/S3 SDKs to this package; they belong in the host app.
 
 ```bash
-pnpm add velo-text@beta
-npx velo-text@beta skill    # this skill → .cursor/skills + .agents/skills
+pnpm add velo-text
+npx velo-text skill    # this skill → .cursor/skills + .agents/skills
 ```
 
 **The document is JSON (`PortableDocument`). HTML is a view. PDF/ODT/DOCX are derived.** Same `document` + `data` + `assets` + `clock` → same PDF bytes.

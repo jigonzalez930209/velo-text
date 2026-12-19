@@ -72,7 +72,7 @@ if (!changelog.includes(`## [${newV}]`)) {
   } else {
     changelog = changelog.replace("# Changelog\n", `# Changelog\n\n${block}`);
   }
-  const link = `[${newV}]: https://github.com/velo-text/velo-text/releases/tag/v${newV}\n`;
+  const link = `[${newV}]: https://github.com/jigonzalez930209/velo-text/releases/tag/v${newV}\n`;
   if (!changelog.includes(`[${newV}]:`)) changelog += link;
   fs.writeFileSync(cl, changelog);
 }

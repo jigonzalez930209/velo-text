@@ -4,6 +4,10 @@ import { createDocument, createIdGenerator } from "../dist/core/model/factories.
 import { renderDocumentToHtml } from "../dist/editor-web/view/index.js";
 import { themes } from "../dist/theme/index.js";
 import { getIconSvg } from "../dist/assets/icons/index.js";
+import { loadMathEngine } from "../dist/core/math/registry.js";
+
+// The view loads MathJax lazily (browser entry): wait for it so snapshots hold the SVG.
+await loadMathEngine();
 
 const outDir = "tests/visual/snapshots";
 fs.mkdirSync(outDir, { recursive: true });
