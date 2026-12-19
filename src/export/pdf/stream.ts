@@ -137,6 +137,98 @@ export function pageContentStream(
       continue;
     }
 
+    if (line.style === "footnote-divider") {
+      s += `0.5 w 0.4 0.4 0.4 RG\n${marginPt.toFixed(2)} ${y.toFixed(2)} m ${(marginPt + 141.7).toFixed(2)} ${y.toFixed(2)} l S\n0 0 0 RG\n`;
+      cursorX = marginPt;
+      continue;
+    }
+
+    if (line.style.startsWith("code-line")) {
+      const rightMarginPt = page.marginRightPt ?? marginPt;
+      const w = pageWidthPt - marginPt - rightMarginPt;
+      const rowH = 13;
+      s += `q 0.97 0.98 0.99 rg ${marginPt.toFixed(2)} ${(y - 3).toFixed(2)} ${w.toFixed(2)} ${rowH.toFixed(2)} re f Q\n`;
+    }
+
+    if (line.style.startsWith("callout-")) {
+      const parts = line.style.split(" ");
+      const variant = parts[1] || "info";
+      const rightMarginPt = page.marginRightPt ?? marginPt;
+      const w = pageWidthPt - marginPt - rightMarginPt;
+      const rowH = 15;
+
+      const tints: Record<string, string> = {
+        info: "0.937 0.965 1.000",
+        tip: "0.925 0.992 0.961",
+        warning: "1.000 0.984 0.922",
+        danger: "1.000 0.945 0.949",
+        note: "0.973 0.980 0.988",
+      };
+      const strokes: Record<string, string> = {
+        info: "0.231 0.510 0.965",
+        tip: "0.063 0.725 0.506",
+        warning: "0.961 0.620 0.043",
+        danger: "0.957 0.247 0.369",
+        note: "0.392 0.455 0.545",
+      };
+      const tint = tints[variant] ?? tints.info!;
+      const stroke = strokes[variant] ?? strokes.info!;
+
+      s += `q ${tint} rg ${marginPt.toFixed(2)} ${(y - 4).toFixed(2)} ${w.toFixed(2)} ${rowH.toFixed(2)} re f Q\n`;
+      s += `q 2.5 w ${stroke} RG ${marginPt.toFixed(2)} ${(y - 4).toFixed(2)} m ${marginPt.toFixed(2)} ${(y + 11).toFixed(2)} l S Q\n`;
+    }
+
+    if (line.style.startsWith("list-task")) {
+      const isChecked = line.style.includes("checked") && !line.style.includes("unchecked");
+      s += `q 0.8 w 0.4 0.4 0.4 RG ${marginPt.toFixed(2)} ${(y - 1).toFixed(2)} 10.00 10.00 re S Q\n`;
+      if (isChecked) {
+        const bx = marginPt;
+        const by = y - 1;
+        s += `q 1.2 w 0.1 0.6 0.2 RG ${(bx + 2).toFixed(2)} ${(by + 5).toFixed(2)} m ${(bx + 4.5).toFixed(2)} ${(by + 2.5).toFixed(2)} l ${(bx + 8).toFixed(2)} ${(by + 8).toFixed(2)} l S Q\n`;
+      }
+    }
+
+    if (line.style.startsWith("toc-entry ")) {
+      const parts = line.style.split(" ");
+      const indent = Number(parts[3]) || 0;
+      const leaderStyle = parts[4] || "dots";
+      const targetPageNum = parts[5] || "1";
+      const title = line.segments.map((s) => (s.kind === "text" ? s.text : "")).join("");
+      const rightMarginPt = page.marginRightPt ?? marginPt;
+      const usableRightX = pageWidthPt - rightMarginPt;
+      const leftX = marginPt + indent;
+      const sizePt = line.sizePt || 10;
+      const face = line.segments[0]?.kind === "text" ? line.segments[0].face : undefined;
+
+      const titlePainted = paintTextRun(title, leftX, y, { sizePt, face });
+      s += titlePainted.ops;
+
+      const numW = segmentWidthPt(targetPageNum, sizePt, face);
+      const pagePainted = paintTextRun(targetPageNum, usableRightX - numW, y, { sizePt, face });
+      s += pagePainted.ops;
+
+      if (leaderStyle === "dots") {
+        const dotStart = leftX + titlePainted.width + 6;
+        const dotEnd = usableRightX - numW - 6;
+        if (dotEnd > dotStart) {
+          const dotUnit = ". ";
+          const dotUnitW = segmentWidthPt(dotUnit, sizePt);
+          const count = Math.max(1, Math.floor((dotEnd - dotStart) / dotUnitW));
+          const dots = dotUnit.repeat(count);
+          const dotsPainted = paintTextRun(dots, dotStart, y, { sizePt });
+          s += dotsPainted.ops;
+        }
+      } else if (leaderStyle === "line") {
+        const lineStart = leftX + titlePainted.width + 6;
+        const lineEnd = usableRightX - numW - 6;
+        if (lineEnd > lineStart) {
+          s += `0.5 w 0.4 0.4 0.4 RG\n${lineStart.toFixed(2)} ${(y + 2).toFixed(2)} m ${lineEnd.toFixed(2)} ${(y + 2).toFixed(2)} l S\n0 0 0 RG\n`;
+        }
+      }
+      cursorX = marginPt;
+      continue;
+    }
+
     const segs = line.segments;
     let x = marginPt;
     if (line.align === "center" || line.align === "right") {
@@ -144,7 +236,8 @@ export function pageContentStream(
       for (const seg of segs) {
         w += seg.kind === "text" ? segmentWidthPt(seg.text, seg.sizePt, seg.face) : seg.kind === "math" ? seg.math.widthPt : 0;
       }
-      x = line.align === "center" ? (pageWidthPt - w) / 2 : pageWidthPt - marginPt - w;
+      const rightMarginPt = page.marginRightPt ?? marginPt;
+      x = line.align === "center" ? (pageWidthPt - w) / 2 : pageWidthPt - rightMarginPt - w;
     }
     cursorX = x;
     const firstText = segs.find((seg) => seg.kind === "text" && seg.text.length > 0);

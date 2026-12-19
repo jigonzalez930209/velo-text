@@ -92,8 +92,14 @@ export function validateDocument(doc: PortableDocument, opts: ValidateOptions = 
     "horizontal-rule",
     "equation-block",
     "columns",
+    "section-break",
+    "table-of-contents",
+    "code-block",
+    "callout",
+    "conditional",
+    "loop",
   ]);
-  const validInlineTypes = new Set<InlineNode["type"]>(["text", "variable", "link", "inline-image", "hard-break", "equation"]);
+  const validInlineTypes = new Set<InlineNode["type"]>(["text", "variable", "link", "inline-image", "hard-break", "equation", "footnote-ref"]);
 
   function validateInline(node: InlineNode, path: string): void {
     if (!node || typeof (node as unknown as Record<string, unknown>).type !== "string") {
@@ -118,6 +124,15 @@ export function validateDocument(doc: PortableDocument, opts: ValidateOptions = 
       if (Array.isArray(node.children)) node.children.forEach((c, i) => validateInline(c as InlineNode, `${path}/children/${i}`));
     }
     if (node.type === "equation") checkLatex(node.latex, path, err, latexParse);
+    if (node.type === "footnote-ref") {
+      const fn = node as unknown as { footnoteId?: unknown; customMark?: unknown };
+      if (typeof fn.footnoteId !== "string" || !fn.footnoteId) {
+        err(`${path}/footnoteId`, "required", "footnoteId required");
+      }
+      if (fn.customMark !== undefined && typeof fn.customMark !== "string") {
+        err(`${path}/customMark`, "type", "customMark must be string");
+      }
+    }
   }
 
   function validateBlock(node: BlockNode, path: string): void {
@@ -136,6 +151,9 @@ export function validateDocument(doc: PortableDocument, opts: ValidateOptions = 
       else
         node.items.forEach((it, i) => {
           checkId(it.id, `${path}/items/${i}/id`);
+          if (it.checked !== undefined && typeof it.checked !== "boolean") {
+            err(`${path}/items/${i}/checked`, "type", "checked must be boolean");
+          }
           if (Array.isArray(it.content)) it.content.forEach((c, j) => validateInline(c, `${path}/items/${i}/content/${j}`));
           if (it.nested) validateBlock(it.nested, `${path}/items/${i}/nested`);
         });
@@ -176,6 +194,103 @@ export function validateDocument(doc: PortableDocument, opts: ValidateOptions = 
         });
     }
     if (node.type === "equation-block") checkLatex(node.latex, path, err, latexParse);
+    if (node.type === "section-break") {
+      const s = (node as unknown as { settings?: Record<string, unknown> }).settings;
+      if (s !== undefined && (typeof s !== "object" || s === null)) {
+        err(`${path}/settings`, "type", "section settings must be object");
+      } else if (s) {
+        if (s.orientation !== undefined && s.orientation !== "portrait" && s.orientation !== "landscape") {
+          err(`${path}/settings/orientation`, "enum", "orientation must be portrait or landscape");
+        }
+        if (s.widthUm !== undefined && (typeof s.widthUm !== "number" || s.widthUm <= 0)) {
+          err(`${path}/settings/widthUm`, "range", "widthUm must be > 0");
+        }
+        if (s.heightUm !== undefined && (typeof s.heightUm !== "number" || s.heightUm <= 0)) {
+          err(`${path}/settings/heightUm`, "range", "heightUm must be > 0");
+        }
+        if (s.restartPageNumbering !== undefined && typeof s.restartPageNumbering !== "boolean") {
+          err(`${path}/settings/restartPageNumbering`, "type", "restartPageNumbering must be boolean");
+        }
+        if (s.startPageNumber !== undefined && (typeof s.startPageNumber !== "number" || s.startPageNumber < 1)) {
+          err(`${path}/settings/startPageNumber`, "range", "startPageNumber must be >= 1");
+        }
+        if (s.marginsUm !== undefined) {
+          const m = s.marginsUm as Record<string, unknown>;
+          if (typeof m !== "object" || m === null) {
+            err(`${path}/settings/marginsUm`, "type", "marginsUm must be object");
+          } else {
+            for (const side of ["top", "right", "bottom", "left"] as const) {
+              if (m[side] !== undefined && (typeof m[side] !== "number" || (m[side] as number) < 0)) {
+                err(`${path}/settings/marginsUm/${side}`, "range", `${side} margin must be >= 0`);
+              }
+            }
+          }
+        }
+      }
+    }
+    if (node.type === "table-of-contents") {
+      const toc = node as unknown as { maxDepth?: unknown; leaderStyle?: unknown };
+      if (toc.maxDepth !== undefined && (typeof toc.maxDepth !== "number" || !Number.isInteger(toc.maxDepth) || (toc.maxDepth as number) < 1 || (toc.maxDepth as number) > 6)) {
+        err(`${path}/maxDepth`, "range", "maxDepth must be integer between 1 and 6");
+      }
+      if (toc.leaderStyle !== undefined && !["dots", "line", "none"].includes(toc.leaderStyle as string)) {
+        err(`${path}/leaderStyle`, "enum", "leaderStyle must be dots, line, or none");
+      }
+    }
+    if (node.type === "code-block") {
+      const cb = node as unknown as {
+        code?: unknown;
+        language?: unknown;
+        showLineNumbers?: unknown;
+        lineStart?: unknown;
+      };
+      if (typeof cb.code !== "string") {
+        err(`${path}/code`, "type", "code must be string");
+      }
+      const validLangs = ["typescript", "javascript", "html", "css", "json", "sql", "python", "bash", "plain"];
+      if (typeof cb.language !== "string" || !validLangs.includes(cb.language)) {
+        err(`${path}/language`, "enum", `language must be one of: ${validLangs.join(", ")}`);
+      }
+      if (cb.showLineNumbers !== undefined && typeof cb.showLineNumbers !== "boolean") {
+        err(`${path}/showLineNumbers`, "type", "showLineNumbers must be boolean");
+      }
+      if (cb.lineStart !== undefined && (typeof cb.lineStart !== "number" || !Number.isInteger(cb.lineStart) || cb.lineStart < 1)) {
+        err(`${path}/lineStart`, "range", "lineStart must be integer >= 1");
+      }
+    }
+    if (node.type === "callout") {
+      const co = node as unknown as { variant?: unknown; title?: unknown; children?: unknown };
+      const validVariants = ["info", "tip", "warning", "danger", "note"];
+      if (typeof co.variant !== "string" || !validVariants.includes(co.variant)) {
+        err(`${path}/variant`, "enum", `variant must be one of: ${validVariants.join(", ")}`);
+      }
+      if (co.title !== undefined && typeof co.title !== "string") {
+        err(`${path}/title`, "type", "title must be string");
+      }
+      if (!Array.isArray(co.children)) {
+        err(`${path}/children`, "type", "children must be array");
+      } else {
+        co.children.forEach((b: BlockNode, i: number) => validateBlock(b, `${path}/children/${i}`));
+      }
+    }
+    if (node.type === "conditional") {
+      const cond = node as unknown as { expression?: unknown; children?: unknown; elseChildren?: unknown };
+      if (typeof cond.expression !== "string" || !cond.expression.trim()) {
+        err(`${path}/expression`, "required", "expression required");
+      }
+      if (!Array.isArray(cond.children)) {
+        err(`${path}/children`, "type", "children must be array");
+      } else {
+        cond.children.forEach((b: BlockNode, i: number) => validateBlock(b, `${path}/children/${i}`));
+      }
+      if (cond.elseChildren !== undefined) {
+        if (!Array.isArray(cond.elseChildren)) {
+          err(`${path}/elseChildren`, "type", "elseChildren must be array");
+        } else {
+          cond.elseChildren.forEach((b: BlockNode, i: number) => validateBlock(b, `${path}/elseChildren/${i}`));
+        }
+      }
+    }
   }
 
   if (doc.root?.children) {
@@ -194,10 +309,67 @@ export function validateDocument(doc: PortableDocument, opts: ValidateOptions = 
     }
   }
 
+  // footnotes
+  if (doc.footnotes !== undefined) {
+    if (typeof doc.footnotes !== "object" || doc.footnotes === null) {
+      err("/footnotes", "type", "footnotes must be object");
+    } else {
+      for (const [k, fn] of Object.entries(doc.footnotes)) {
+        const p = `/footnotes/${k}`;
+        if (!fn || typeof fn !== "object") {
+          err(p, "type", "footnote definition must be object");
+          continue;
+        }
+        if (fn.id !== k) err(`${p}/id`, "id-mismatch", `footnote key ${k} != id ${fn.id}`);
+        if (!Array.isArray(fn.blocks)) {
+          err(`${p}/blocks`, "type", "footnote blocks must be array");
+        } else {
+          fn.blocks.forEach((b, i) => validateBlock(b, `${p}/blocks/${i}`));
+        }
+      }
+    }
+  }
+
   // page
   if (doc.page) {
     if (typeof doc.page.widthUm !== "number" || doc.page.widthUm <= 0) err("/page/widthUm", "range", "widthUm >0");
     if (typeof doc.page.heightUm !== "number" || doc.page.heightUm <= 0) err("/page/heightUm", "range", "heightUm >0");
+    if (doc.page.headerFooter) {
+      const hf = doc.page.headerFooter;
+      if (typeof hf !== "object" || hf === null) {
+        err("/page/headerFooter", "type", "headerFooter must be object");
+      } else {
+        if (hf.headerDistanceUm !== undefined && (typeof hf.headerDistanceUm !== "number" || hf.headerDistanceUm < 0)) {
+          err("/page/headerFooter/headerDistanceUm", "range", "headerDistanceUm >= 0");
+        }
+        if (hf.footerDistanceUm !== undefined && (typeof hf.footerDistanceUm !== "number" || hf.footerDistanceUm < 0)) {
+          err("/page/headerFooter/footerDistanceUm", "range", "footerDistanceUm >= 0");
+        }
+        const validateZone = (zone: unknown, zPath: string) => {
+          if (!zone || typeof zone !== "object") {
+            err(zPath, "type", `${zPath} must be object`);
+            return;
+          }
+          const z = zone as Record<string, unknown>;
+          for (const side of ["left", "center", "right"] as const) {
+            if (z[side] !== undefined) {
+              if (!Array.isArray(z[side])) {
+                err(`${zPath}/${side}`, "type", `${side} must be array`);
+              } else {
+                (z[side] as InlineNode[]).forEach((inNode, idx) => validateInline(inNode, `${zPath}/${side}/${idx}`));
+              }
+            }
+          }
+        };
+
+        if (hf.header) validateZone(hf.header, "/page/headerFooter/header");
+        if (hf.footer) validateZone(hf.footer, "/page/headerFooter/footer");
+        if (hf.firstPageHeader) validateZone(hf.firstPageHeader, "/page/headerFooter/firstPageHeader");
+        if (hf.firstPageFooter) validateZone(hf.firstPageFooter, "/page/headerFooter/firstPageFooter");
+        if (hf.evenPageHeader) validateZone(hf.evenPageHeader, "/page/headerFooter/evenPageHeader");
+        if (hf.evenPageFooter) validateZone(hf.evenPageFooter, "/page/headerFooter/evenPageFooter");
+      }
+    }
   }
 
   // depth limit

@@ -41,6 +41,7 @@ export type TextSegment = {
   background?: string;
   underline?: boolean;
   strike?: boolean;
+  linkHref?: string;
 };
 
 export type Segment =
@@ -60,11 +61,33 @@ export interface PdfLine {
   style: string;
 }
 
+export interface PdfHeadingAnchor {
+  id: string;
+  title: string;
+  level: number;
+  yPt: number;
+}
+
+export interface PdfTocLink {
+  rectPt: [number, number, number, number];
+  headingId: string;
+}
+
+export interface PdfUriLink {
+  rectPt: [number, number, number, number];
+  uri: string;
+}
+
 export interface PdfPage {
   lines: Array<{ line: PdfLine; yPt: number }>;
   widthPt: number;
   heightPt: number;
   marginPt: number;
+  marginRightPt?: number;
+  pageNumber?: number;
+  headings?: PdfHeadingAnchor[];
+  tocLinks?: PdfTocLink[];
+  uriLinks?: PdfUriLink[];
   objNum?: number;
 }
 
