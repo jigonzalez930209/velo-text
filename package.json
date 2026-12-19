@@ -37,12 +37,12 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/velo-text/velo-text.git"
+    "url": "git+https://github.com/jigonzalez930209/velo-text.git"
   },
   "bugs": {
-    "url": "https://github.com/velo-text/velo-text/issues"
+    "url": "https://github.com/jigonzalez930209/velo-text/issues"
   },
-  "homepage": "https://github.com/velo-text/velo-text#readme",
+  "homepage": "https://jigonzalez930209.github.io/velo-text/",
   "keywords": [
     "editor",
     "npx",
@@ -121,7 +121,7 @@
     "docs:build": "vitepress build docs",
     "playground:dev": "vitepress dev docs",
     "playground:build": "vitepress build docs",
-    "dev": "node --experimental-strip-types scripts/dev-server.js",
+    "dev": "vitepress dev docs",
     "prepublishOnly": "pnpm run build",
     "version:set": "bash scripts/set-version.sh"
   },

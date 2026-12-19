@@ -139,7 +139,7 @@ export default defineConfig({
       "/api/": apiSidebar,
       "/api-report": apiSidebar,
     },
-    socialLinks: [{ icon: "github", link: "https://github.com/velo-text/velo-text" }],
+    socialLinks: [{ icon: "github", link: "https://github.com/jigonzalez930209/velo-text" }],
     footer: {
       message: "Zero runtime dependencies — TypeScript strict — MIT",
       copyright: "Copyright © 2026 velo-text",

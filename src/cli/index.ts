@@ -5,8 +5,8 @@ const HELP = `velo-text — portable document editor CLI
 
 Install the agent skill into a project (Cursor + Claude Code / agents):
 
-  npx velo-text@beta skill
-  pnpx velo-text@beta skill
+  npx velo-text skill
+  pnpx velo-text skill
 
 Options:
   skill              Copy SKILL.md into the project (default command)
@@ -19,7 +19,7 @@ Options:
 
 Library (separate from the skill):
 
-  pnpm add velo-text@beta
+  pnpm add velo-text
 `;
 
 export function parseArgs(argv: string[]): {
@@ -62,7 +62,7 @@ export async function runCli(argv: string[]): Promise<number> {
     const result = installSkill(parsed.dir, parsed.targets);
     for (const f of result.written) process.stdout.write(`wrote ${f}\n`);
     process.stdout.write(
-      "skill installed. Add the library with: pnpm add velo-text@beta\n",
+      "skill installed. Add the library with: pnpm add velo-text\n",
     );
     return 0;
   } catch (e) {

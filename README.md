@@ -1,6 +1,8 @@
 # velo-text
 
-**1.1.0** — public beta. APIs and export layout can still change. Install with the `beta` tag, not as if it were a stable 1.0.
+**1.1.0** — published as npm `latest`. APIs and export layout can still change between minor versions.
+
+[Documentation](https://jigonzalez930209.github.io/velo-text/) · [Playground](https://jigonzalez930209.github.io/velo-text/playground/) · [GitHub](https://github.com/jigonzalez930209/velo-text) · [Changelog](https://github.com/jigonzalez930209/velo-text/blob/main/CHANGELOG.md) · [Issues](https://github.com/jigonzalez930209/velo-text/issues)
 
 Portable document editor with variables `{{name}}`, tables, images, LaTeX equations and deterministic export to **PDF, ODT, and DOCX** — isomorphic (same code on the **server** in Node and on the **client** in the browser), one runtime dependency (**MathJax**, for LaTeX), TypeScript strict. LibreOffice/Word CI and full visual parity across Office formats are still open.
 
@@ -11,23 +13,21 @@ Portable document editor with variables `{{name}}`, tables, images, LaTeX equati
 Requires **Node >= 18**. Use **pnpm**.
 
 ```bash
-pnpm add velo-text@beta
-# exact prerelease
+pnpm add velo-text
+# exact version
 pnpm add velo-text@1.1.0
 ```
-
-Do not run `pnpm add velo-text` expecting a stable `latest` until 1.1.0 is published.
 
 ### Agent skill (any project)
 
 Copies Cursor / Claude Code skill files into the current repo so an agent can mount `mountVanillaEditor` and export PDF/ODT/DOCX:
 
 ```bash
-npx velo-text@beta skill
-pnpx velo-text@beta skill
+npx velo-text skill
+pnpx velo-text skill
 ```
 
-Writes `.cursor/skills/velo-text/` and `.agents/skills/velo-text/`. Then add the library (`pnpm add velo-text@beta`) in the host app.
+Writes `.cursor/skills/velo-text/` and `.agents/skills/velo-text/`. Then add the library (`pnpm add velo-text`) in the host app.
 
 CSS for the web editor:
 
@@ -38,7 +38,7 @@ import "velo-text/themes/components.css";
 
 ## Publish / GitHub Actions
 
-Do **not** put an npm token in the repo. Create GitHub secret **`NPM_TOKEN`**, then push tag `v1.1.0`. CI publishes to npm (`beta`) and opens a GitHub Release. Details: [docs/guide/publish.md](docs/guide/publish.md).
+Do **not** put an npm token in the repo. Create GitHub secret **`NPM_TOKEN`**, then push tag `v1.1.0`. CI publishes to npm (`latest`; versions with a `-` suffix go to `beta`) and opens a GitHub Release. Details: [docs/guide/publish.md](https://github.com/jigonzalez930209/velo-text/blob/main/docs/guide/publish.md).
 
 ## Quick start
 

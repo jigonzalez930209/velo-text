@@ -37,7 +37,7 @@ features:
 This is a **beta**. APIs can still change. Install the prerelease tag:
 
 ```bash
-pnpm add velo-text@beta
+pnpm add velo-text
 ```
 
 Requires Node >= 18. Token and publish steps: [Publish to npm](/guide/publish).

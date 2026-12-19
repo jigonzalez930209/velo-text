@@ -20,7 +20,7 @@ v1 product export is **PDF, ODT, and DOCX** via `exportDocument`. LibreOffice/Wo
 - [ ] `CHANGELOG.md` updated, version bumped per semver (`1.1.0` for this trial)
 - [ ] GitHub secret **`NPM_TOKEN`** set (never in git)
 - [ ] Push git tag `vX.Y.Z` (must match `package.json` version) → workflow **Publish npm**
-- [ ] Confirm npm `velo-text@beta` (or `@latest`) and the GitHub Release
+- [ ] Confirm npm `velo-text@latest` (or `@beta` for a prerelease) and the GitHub Release
 
 ## Remaining Office checks
 - [ ] Open and re-save in LibreOffice and Microsoft Word

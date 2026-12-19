@@ -178,18 +178,17 @@ First public **beta** on npm (`velo-text@beta`). Treat it as a trial API: layout
 ### Security
 - HTML paste allowlist, `javascript:` blocked, SVG sanitization, Zip bomb limits, S3 scoped keys, tenant isolation
 
-[1.0.0-beta.0]: https://github.com/velo-text/velo-text/releases/tag/v1.0.0-beta.0
-[0.1.0]: https://github.com/velo-text/velo-text/releases/tag/v0.1.0
-[1.0.0-beta.1]: https://github.com/velo-text/velo-text/releases/tag/v1.0.0-beta.1
-[1.0.0-beta.2]: https://github.com/velo-text/velo-text/releases/tag/v1.0.0-beta.2
-[1.0.0-beta.3]: https://github.com/velo-text/velo-text/releases/tag/v1.0.0-beta.3
-[1.0.0-beta.4]: https://github.com/velo-text/velo-text/releases/tag/v1.0.0-beta.4
-[1.0.0-beta.5]: https://github.com/velo-text/velo-text/releases/tag/v1.0.0-beta.5
-[1.0.0-beta.6]: https://github.com/velo-text/velo-text/releases/tag/v1.0.0-beta.6
-[1.0.0-beta.7]: https://github.com/velo-text/velo-text/releases/tag/v1.0.0-beta.7
-[1.0.0-beta.8]: https://github.com/velo-text/velo-text/releases/tag/v1.0.0-beta.8
-[1.0.0]: https://github.com/velo-text/velo-text/releases/tag/v1.0.0
-[1.0.1]: https://github.com/velo-text/velo-text/releases/tag/v1.0.1
-[1.0.2]: https://github.com/velo-text/velo-text/releases/tag/v1.0.2
-[1.0.3]: https://github.com/velo-text/velo-text/releases/tag/v1.0.3
-[1.0.4]: https://github.com/velo-text/velo-text/releases/tag/v1.0.4
+[1.0.0-beta.1]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.0.0-beta.1
+[1.0.0-beta.3]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.0.0-beta.3
+[1.0.0-beta.4]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.0.0-beta.4
+[1.0.0-beta.5]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.0.0-beta.5
+[1.0.0-beta.6]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.0.0-beta.6
+[1.0.0-beta.7]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.0.0-beta.7
+[1.0.0-beta.8]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.0.0-beta.8
+[1.0.0]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.0.0
+[1.0.1]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.0.1
+[1.0.2]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.0.2
+[1.0.3]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.0.3
+[1.0.4]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.0.4
+[1.1.0]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.1.0
+[Unreleased]: https://github.com/jigonzalez930209/velo-text/compare/v1.1.0...HEAD
