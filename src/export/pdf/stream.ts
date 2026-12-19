@@ -207,6 +207,7 @@ function mathOps(math: MathBox, x: number, y: number, f1: string, f2: string): s
   const boxH = ext.abovePt + ext.belowPt;
   let s = `0.4 w 0.97 0.97 0.98 rg 0.72 0.74 0.78 RG ${boxX.toFixed(2)} ${boxY.toFixed(2)} ${boxW.toFixed(2)} ${boxH.toFixed(2)} re B\n0 0 0 rg 0 0 0 RG\n`;
   const ox = x;
+  if (math.vector) s += `q 1 0 0 1 ${x.toFixed(2)} ${y.toFixed(2)} cm\n${math.vector}Q\n0 0 0 rg 0 0 0 RG\n`;
   for (const r of math.runs) {
     const fn = r.font === "Symbol" ? f2 : f1;
     s += `BT /${fn} ${r.sizePt.toFixed(2)} Tf 1 0 0 1 ${(ox + r.xPt).toFixed(2)} ${(y + r.yPt).toFixed(2)} Tm ${pdfLiteralString(r.text)} Tj ET\n`;

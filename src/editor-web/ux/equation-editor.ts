@@ -1,4 +1,4 @@
-import { latexToHtml } from "../../core/equation/index.js";
+import { latexToHtml, validateLatex } from "../../core/equation/index.js";
 import type { EditorState } from "../controller/types.js";
 import type { bindCommands } from "../controller/commands.js";
 import { EQ_CATEGORIES } from "./equation-palette.js";
@@ -30,8 +30,12 @@ export function attachEquationEditor(
     if (!panel) return;
     const src = ta()?.value ?? "";
     const preview = panel.querySelector("[data-preview]") as HTMLElement;
+    const check = src.trim() ? validateLatex(src) : null;
+    const errorHtml = check && !check.valid
+      ? `<p class="pde-eq-error" role="alert">${escapeText(check.errors[0]!.message)}</p>`
+      : "";
     preview.innerHTML = src.trim()
-      ? `<span class="pde-equation pde-equation--block">${latexToHtml(src)}</span>`
+      ? `<span class="pde-equation pde-equation--block">${latexToHtml(src, { display: true })}</span>${errorHtml}`
       : `<p class="pde-eq-hint">Click the blocks above to build your formula. Switch to LaTeX mode to edit directly.</p>`;
     panel.querySelector("[data-pane-preview]")?.classList.toggle("is-on", mode === "preview");
     panel.querySelector("[data-pane-latex]")?.classList.toggle("is-on", mode === "latex");
@@ -59,10 +63,16 @@ export function attachEquationEditor(
   function commit(): void {
     const latex = (ta()?.value ?? "").trim();
     if (!latex) { hide(); return; }
+    if (!validateLatex(latex).valid) {
+      // Keep the panel open: the preview already shows the TeX error.
+      paint();
+      ta()?.focus();
+      return;
+    }
     const display = (panel?.querySelector("[data-display]") as HTMLInputElement | null)?.checked;
     if (editing && s.container.contains(editing)) {
       editing.setAttribute("data-latex", latex);
-      editing.innerHTML = latexToHtml(latex);
+      editing.innerHTML = latexToHtml(latex, { display: editing.getAttribute("data-node-type") === "equation-block" || editing.classList.contains("pde-equation--block") });
       s.syncFromDom(false);
     } else cmds.insertEquation(latex, display);
     hide();
@@ -125,4 +135,8 @@ export function attachEquationEditor(
       s.container.removeEventListener("dblclick", onDbl);
     },
   };
+}
+
+function escapeText(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }

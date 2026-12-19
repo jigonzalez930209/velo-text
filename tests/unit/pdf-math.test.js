@@ -1,7 +1,7 @@
 /**
  * PDF math layout + image decoder tests.
  */
-import { parseMath, helveticaWidthPt, pdfLiteralString } from "../../dist/export/pdf/equation.js";
+import { parseMath, mathVisualExtents, parseSvgPath, parseTransform, parseColor, helveticaWidthPt, pdfLiteralString } from "../../dist/export/pdf/equation.js";
 import { decodePngImage, decodeImageForPdf, getInflate, ensureInflateLoaded } from "../../dist/export/pdf/image.js";
 import { PdfWriter } from "../../dist/export/pdf/writer.js";
 import { buildPdfPages } from "../../dist/export/pdf/layout-pages.js";
@@ -12,34 +12,57 @@ import { validatePdf } from "../../dist/export/validate.js";
 import { createDocument, createIdGenerator, createTable, createColumns, createParagraph, createText } from "../../dist/core/model/factories.js";
 import zlib from "node:zlib";
 
-test("math: fraction box has runs and rule", () => {
+test("math: fraction is typeset as vector outlines", () => {
   const m = parseMath("\\frac{a}{b}");
-  assert(m.runs.length >= 2, "num + den runs");
-  assert(m.rules.length === 1, "fraction bar rule");
-  assert(m.widthPt > 0);
-  assert(m.ascentPt > 0 && m.descentPt > 0);
+  assert(!m.error);
+  assert(m.vector && / f\n/.test(m.vector), "filled glyph paths");
+  assert(/ re f|h f/.test(m.vector), "fraction bar drawn as a filled rect");
+  assert(m.widthPt > 0 && m.ascentPt > 0 && m.descentPt > 0);
+  assert(m.runs.length === 0, "no font text runs needed");
 });
 
-test("math: sqrt has radical + overline", () => {
-  const m = parseMath("\\sqrt{x}");
-  assert((m.paths?.length ?? 0) >= 1, "radical drawn as a connected path");
-  const xs = m.paths[0].points.map((p) => p.xPt);
-  assert(xs[xs.length - 1] > xs[0], "vinculum extends over the radicand");
+test("math: metrics scale linearly with font size", () => {
+  const a = parseMath("\\sqrt{x}", 10);
+  const b = parseMath("\\sqrt{x}", 20);
+  assert(Math.abs(b.widthPt - 2 * a.widthPt) < 1e-6);
+  assert(Math.abs(b.ascentPt - 2 * a.ascentPt) < 1e-6);
 });
 
-test("math: sup/sub + greek + operators", () => {
-  const m = parseMath("x^{2} + \\alpha \\cdot \\beta = \\gamma \\times \\delta");
-  const hasGreek = m.runs.some((r) => r.font === "Symbol");
-  assert(hasGreek);
-  // superscript exists (smaller size run)
-  const sizes = new Set(m.runs.map((r) => r.sizePt));
-  assert(sizes.size >= 2, "superscript size differs");
+test("math: display mode is taller for big operators", () => {
+  const inline = parseMath("\\sum_{i=0}^{n} i", 11);
+  const display = parseMath("\\sum_{i=0}^{n} i", 11, { display: true });
+  assert(display.ascentPt + display.descentPt > inline.ascentPt + inline.descentPt);
 });
 
-test("math: sum with limits and integral", () => {
-  const m = parseMath("\\sum_{i=0}^{n} i + \\int_{0}^{1} x dx");
-  assert(m.runs.some((r) => r.text === "S"), "Sigma via Symbol S");
-  assert(m.runs.some((r) => r.text === "\u00F2"), "integral glyph");
+test("math: color is carried to PDF fill operators", () => {
+  const m = parseMath("{\\color{red} x} + y");
+  assert(m.vector.includes("1 0 0 rg"), "red fill");
+  assert(m.vector.includes("0 0 0 rg"), "default black fill");
+});
+
+test("math: cancel draws a stroked line", () => {
+  const m = parseMath("\\cancel{x}");
+  assert(/ l S\n/.test(m.vector));
+});
+
+test("math: SVG path parser normalises relative, H/V, Q/T and S commands", () => {
+  const segs = parseSvgPath("m10 10 h5 v5 q1 1 2 2 t2 2 s1 1 2 2 L0 0 z");
+  assert(segs[0].op === "M" && segs[0].pts[0][0] === 10);
+  assert(segs[1].op === "L" && segs[1].pts[0][0] === 15 && segs[1].pts[0][1] === 10);
+  assert(segs[2].op === "L" && segs[2].pts[0][1] === 15);
+  assert(segs.filter((x) => x.op === "C").length === 3, "quadratics converted to cubics");
+  assert(segs[segs.length - 1].op === "Z");
+});
+
+test("math: transforms and colours parse", () => {
+  const m = parseTransform("translate(10,5) scale(2)");
+  assert(m[0] === 2 && m[3] === 2 && m[4] === 10 && m[5] === 5);
+  assert(parseTransform("matrix(1 0 0 1 3 4)")[4] === 3);
+  assert(parseTransform(undefined)[0] === 1);
+  assert(parseColor("#f00").join() === "1,0,0");
+  assert(parseColor("rgb(0, 255, 0)").join() === "0,1,0");
+  assert(parseColor("none") === null);
+  assert(parseColor("currentColor") === undefined);
 });
 
 test("math: plain text widths", () => {
@@ -59,22 +82,14 @@ test("math: pdfLiteralString escapes", () => {
 
 test("math: parseMath handles edge latex", () => {
   const empty = parseMath("");
-  assert(empty.widthPt === 0 && empty.runs.length === 0);
+  assert(empty.error, "empty input is reported");
   const unknownCmd = parseMath("\\unknown{a}");
-  assert(unknownCmd.runs.length >= 1, "unknown command rendered as text");
+  assert(unknownCmd.error && /undefined control sequence/i.test(unknownCmd.error));
+  assert(unknownCmd.runs[0].text === "\\unknown{a}", "falls back to source text");
   const braces = parseMath("{a + b}");
-  assert(braces.runs.length >= 1);
-  const nested = parseMath("\\frac{\\frac{a}{b}}{c}");
-  assert(nested.runs.length >= 2);
-  const quad = parseMath("x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}");
-  const quadText = quad.runs.map((r) => r.text).join("");
-  assert(quadText.includes("2a"), quadText);
-  assert(!quadText.includes("{"), quadText);
-  assert((quad.paths?.length ?? 0) >= 1, "sqrt path inside frac");
-  const delim = parseMath("E = mc^{2} \\left[ 100 \\right]");
-  const joined = delim.runs.map((r) => r.text).join("");
-  assert(!joined.includes("\\left") && !joined.includes("\\right"), joined);
-  assert(joined.includes("[") && joined.includes("]"));
+  assert(!braces.error && braces.vector.length > 0);
+  const delim = parseMath("E = mc^{2} \\left[ \\frac{1}{2} \\right]");
+  assert(!delim.error && delim.ascentPt > parseMath("E = mc^{2}").ascentPt, "stretched brackets");
 });
 
 // ── PNG decoder ──
@@ -246,8 +261,10 @@ test("pdf: inline math line uses chip extents so neighbors do not overlap", () =
   const pages = buildPdfPages(doc);
   const ys = pages[0].lines.filter((l) => l.line.style.startsWith("paragraph")).map((l) => l.yPt);
   assert(ys.length >= 3);
-  assert(ys[0] - ys[1] > 28, `gap above math too small: ${ys[0] - ys[1]}`);
-  assert(ys[1] - ys[2] > 28, `gap below math too small: ${ys[1] - ys[2]}`);
+  // Baseline gaps must fit the math chip plus a full text line on each side.
+  const ext = mathVisualExtents(parseMath(frac.latex, 11));
+  assert(ys[0] - ys[1] >= ext.abovePt + 11 * 0.2, `gap above math too small: ${ys[0] - ys[1]}`);
+  assert(ys[1] - ys[2] >= ext.belowPt + 11 * 0.8, `gap below math too small: ${ys[1] - ys[2]}`);
 });
 
 test("pdf: inline math stays with preceding words when they fit", () => {

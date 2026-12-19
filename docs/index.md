@@ -2,7 +2,7 @@
 layout: home
 hero:
   name: velo-text
-  text: Zero-deps document platform
+  text: Isomorphic document platform
   tagline: Beta 1.0.4 · TypeScript strict · Variables &#123;&#123;name&#125;&#125; · PDF
   actions:
     - theme: brand

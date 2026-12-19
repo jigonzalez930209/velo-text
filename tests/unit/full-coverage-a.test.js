@@ -224,8 +224,8 @@ test("full: equation & render", () => {
   assert(validateLatex("a^2").valid);
   assert(!validateLatex("\\input{x}").valid);
   assert(!validateLatex("a { b").valid);
-  assert(latexToHtml("\\frac{a}{b}").includes("pde-frac"));
-  assert(latexToHtml("\\sqrt{x}").includes("pde-sqrt"));
+  assert(latexToHtml("\\frac{a}{b}").includes('data-mml-node="mfrac"'));
+  assert(latexToHtml("\\sqrt{x}").includes('data-mml-node="msqrt"'));
   const doc = createDocument({ idGenerator: createIdGenerator("eq"), clock: { nowIso: () => "2026-01-01T00:00:00.000Z" } });
   doc.root.children.push({ type: "paragraph", id: "p1", children: [{ type: "equation", id: "e1", latex: "E=mc^2" }] });
   doc.root.children.push({ type: "equation-block", id: "eb1", latex: "\\frac{a}{b}" });

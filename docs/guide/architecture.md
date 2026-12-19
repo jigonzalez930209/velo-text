@@ -54,7 +54,7 @@ The DOM is the typing surface. Shortcuts and paste are intercepted; other input 
 | Rule | Check |
 | --- | --- |
 | No DOM/fs in core | `pnpm run lint` |
-| No runtime npm deps | `pnpm run check:zero-deps` |
+| Runtime deps limited to pinned MathJax | `pnpm run check:deps` |
 | Source file ≤ 250 lines | `src/**/*.ts`, `themes/*.css`, unit tests, JSON schema |
 | Security defaults | paste allowlist, no `javascript:`, magic-byte images, escaped XML/PDF |
 

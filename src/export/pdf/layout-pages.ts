@@ -82,7 +82,7 @@ export function buildPdfPages(doc: PortableDocument): PdfPage[] {
     } else if (b.type === "table") emitTable(lines, b, maxWidth);
     else if (b.type === "columns") emitColumns(lines, b, maxWidth);
     else if (b.type === "equation-block") {
-      const math = parseMath(b.latex ?? "", 12);
+      const math = parseMath(b.latex ?? "", 12, { display: true });
       lines.push({ segments: [{ kind: "math", math, sizePt: 12 }], yPt: 0, sizePt: 12, align: "center", style: "equation-block" });
     } else if (b.type === "horizontal-rule") {
       lines.push({ segments: [{ kind: "rule", widthPt: 0 }], yPt: 0, sizePt: 11, align: "left", style: "hr" });

@@ -304,7 +304,9 @@ test("coverage90: reportSlots extra kinds", () => {
 
 test("coverage90: latex, units, fonts, layout-structured", () => {
   const html = latexToHtml("a^{2}_{n}\\frac{1}{2}\\sqrt{x}\\hat{a}\\bar{b}\\vec{c}\\tilde{d}\\left(\\right)\\begin{x}\\end{x}\\alpha\\sum\\,\\{\\}\\\\");
-  assert(html.includes("sup") && html.includes("pde-frac"));
+  assert(html.includes("pde-equation-error"), "\\begin{x} is not a known environment");
+  const ok = latexToHtml("a^{2}_{n}\\frac{1}{2}\\sqrt{x}\\hat{a}\\bar{b}\\vec{c}\\tilde{d}\\left(\\right)\\alpha\\sum\\,\\{\\}");
+  assert(ok.includes('data-mml-node="msubsup"') && ok.includes('data-mml-node="mfrac"'));
   assert(twipToUm(1440) > 0);
   assert(umToTwip(twipToUm(20)) >= 0);
   assert(umToPx(25400) === 96);

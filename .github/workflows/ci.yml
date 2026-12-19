@@ -24,7 +24,7 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
       - name: Check zero runtime deps
-        run: pnpm run check:zero-deps
+        run: pnpm run check:deps
       - name: Type check (strict)
         run: pnpm run check:types
       - name: Lint (core isolation)

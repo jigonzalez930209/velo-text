@@ -1,3 +1,4 @@
+import { latexToOmml, OMML_NS } from "./omml.js";
 import { XmlWriter } from "../xml/writer.js";
 import type { PortableDocument } from "../../core/model/types.js";
 import { umToEmu } from "../layout/units.js";
@@ -10,6 +11,7 @@ export function buildDocument(doc: PortableDocument): string {
       "xmlns:wp": "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing",
       "xmlns:a": "http://schemas.openxmlformats.org/drawingml/2006/main",
       "xmlns:pic": "http://schemas.openxmlformats.org/drawingml/2006/picture",
+      "xmlns:m": OMML_NS,
     });
     w.open("w:body");
     for (const block of doc.root.children) writeBlock(w, block as unknown as Record<string, unknown>, doc);
@@ -145,10 +147,15 @@ function writeBlock(w: XmlWriter, block: Record<string, unknown>, doc: PortableD
         break;
       }
       case "equation-block": {
-        // DOCX OfficeMath fallback: render LaTeX as italic text inside centered paragraph
-        // Future: emit <m:oMath> for native equation support
+        // Native Word equation (OMML); invalid LaTeX falls back to italic source text.
+        const latex = (block as unknown as { latex: string }).latex;
+        const omml = latexToOmml(latex, true);
         w.open("w:p");
         w.open("w:pPr").selfClose("w:jc", { "w:val": "center" }).close();
+        if (omml) {
+          w.raw(omml).close();
+          break;
+        }
         w.open("w:r");
         w.open("w:rPr").selfClose("w:i").close();
         w.open("w:t", { "xml:space": "preserve" }).text(`$${(block as unknown as { latex: string }).latex}$`).close().close().close();
@@ -195,6 +202,11 @@ function writeInline(w: XmlWriter, inl: Record<string, unknown>, _doc: PortableD
     } else if (inl.type === "inline-image") {
       w.open("w:r").open("w:t").text(`[image ${inl.assetId as string}]`).close().close();
     } else if (inl.type === "equation") {
+      const omml = latexToOmml((inl as unknown as { latex: string }).latex, false);
+      if (omml) {
+        w.raw(omml);
+        return;
+      }
       w.open("w:r");
       w.open("w:rPr").selfClose("w:i").close();
       w.open("w:t", { "xml:space": "preserve" }).text(`$${(inl as unknown as { latex: string }).latex}$`).close().close();

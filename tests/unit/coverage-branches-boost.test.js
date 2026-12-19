@@ -121,10 +121,10 @@ test("branches: table look styles", () => {
 
 test("branches: equation HTML rendering edge cases", () => {
   // Simple LaTeX commands and symbols
-  assert(latexToHtml("\\alpha + \\beta = \\gamma").includes("α"));
-  assert(latexToHtml("\\sqrt{x}").includes("pde-sqrt"));
-  assert(latexToHtml("x_{i}^{2}").includes("sub"));
-  assert(latexToHtml("\\text{hello world}").includes("hello world"));
+  assert(latexToHtml("\\alpha + \\beta = \\gamma").includes('data-c="1D6FC"'), "math italic alpha");
+  assert(latexToHtml("\\sqrt{x}").includes('data-mml-node="msqrt"'));
+  assert(latexToHtml("x_{i}^{2}").includes('data-mml-node="msubsup"'));
+  assert(latexToHtml("\\text{hello world}").includes('data-mml-node="mtext"'));
   assert(latexToPlainText("E = mc^2") === "$E = mc^2$");
 });
 

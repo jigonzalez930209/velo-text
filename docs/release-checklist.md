@@ -3,7 +3,7 @@
 v1 product export is **PDF, ODT, and DOCX** via `exportDocument`. LibreOffice/Word round-trip is still not a CI gate ([Roadmap](/guide/roadmap)).
 
 - [ ] `pnpm run check:types` passes (strict)
-- [ ] `pnpm run check:zero-deps` passes
+- [ ] `pnpm run check:deps` passes (runtime deps = pinned MathJax only)
 - [ ] `pnpm run lint` passes (core isolation)
 - [ ] `pnpm run build` produces deterministic `dist/` (hash stable with fixed clock)
 - [ ] `pnpm run test` unit + conformance + integration + `test:security`

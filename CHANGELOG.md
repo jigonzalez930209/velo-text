@@ -4,9 +4,26 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and [
 
 ## [Unreleased]
 
+### Breaking
+- **Runtime dependency added: MathJax 4** (`@mathjax/src`, `@mathjax/mathjax-newcm-font`, `@mathjax/mathjax-mhchem-font-extension`, all `4.1.3`). The package is no longer zero-dependency; `check:zero-deps` is replaced by `check:deps` (pinned MathJax allowlist).
+- `latexToHtml` now returns MathJax SVG instead of `<sup>`/`.pde-frac`/`.pde-sqrt` markup; those CSS classes were removed from `equationCss`.
+- `validateLatex` reports real TeX parse errors (`unknown-command`, `parse-error`, …); unknown commands are no longer accepted.
+- PDF diagnostic `pdf-latex-unmapped` is replaced by `pdf-latex-invalid`; `MathBox` gains `vector`/`error` and no longer uses Helvetica/Symbol runs for math.
+
 ### Added
+- LaTeX equations typeset by MathJax 4 in one isomorphic, synchronous engine (`src/core/math`) used by the editor, validation and all exporters, on server and client: AMS environments, matrices, `cases`, `\mathbb`/`\mathcal`/`\mathfrak`, `\ce{}` (mhchem), `\color`, `\cancel`, stretchy delimiters
+- PDF: equations drawn as vector glyph outlines (identical to the editor rendering)
+- DOCX: native, editable Word equations (OMML) — `latexToOmml`
+- ODT: embedded MathML formula objects, editable in LibreOffice Math. The MathML is adapted to LibreOffice's importer (single `<mrow>`, fences for `cases`/matrices, mhchem arrows and subscripts, `\binom`, accents, `\mathbb`/`\mathcal`/`\mathfrak` as Unicode letters), verified by rendering with LibreOffice 26.2
+- DOCX/ODT: mhchem arrows mapped from MathJax private-use glyphs to standard Unicode; `\mathbb`, `\mathcal`, `\mathbf`… keep their style in OMML (`m:scr`/`m:sty`)
+- `renderLatex`, `checkLatex`, `latexToMathml`, `MATH_PACKAGES` in the public API
+- Equation dialog shows the TeX error live and refuses to insert invalid LaTeX
 - CLI `npx velo-text@beta skill` / `pnpx velo-text@beta skill` installs the agent skill into `.cursor/skills` and `.agents/skills`
 - Four document faces (Velo Sans / Serif / Mono / Display): same TTF in the editor and PDF FontFile2
+
+### Fixed
+- DOCX `docProps/core.xml` declares the `xsi` namespace; ODT `content.xml`/`meta.xml` declare `table`/`meta` namespaces (strict XML parsers rejected them)
+- Inline equations keep `display` when the editor re-reads the DOM
 
 ### Changed
 - Toolbar and table chrome wrap instead of nested horizontal scroll

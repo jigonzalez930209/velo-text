@@ -2,7 +2,7 @@
 
 **1.0.4** — public beta. APIs and export layout can still change. Install with the `beta` tag, not as if it were a stable 1.0.
 
-Portable document editor with variables `{{name}}`, tables, images, LaTeX equations and deterministic export to **PDF, ODT, and DOCX** — **zero runtime dependencies**, TypeScript strict. LibreOffice/Word CI and full visual parity across Office formats are still open.
+Portable document editor with variables `{{name}}`, tables, images, LaTeX equations and deterministic export to **PDF, ODT, and DOCX** — isomorphic (same code on the **server** in Node and on the **client** in the browser), one runtime dependency (**MathJax**, for LaTeX), TypeScript strict. LibreOffice/Word CI and full visual parity across Office formats are still open.
 
 > Roadmap: `roadmap_editor_documental_portable.md` — implementation follows Phase 0–12 depth 3.
 
@@ -83,7 +83,7 @@ See `examples/` (vanilla, React, Vue, Svelte, Angular, Astro), backend PDF sampl
 |---|---|
 | Core model, validator, canonical hash, normalize, operations, history | ✅ `src/core` |
 | Variables `{{path}}`, `\| format`, `?? fallback`, repeat rows | ✅ `src/template` |
-| LaTeX simple (`\frac`, `\sqrt`, `^/_`, greek) inline/block | ✅ `src/core/equation` |
+| LaTeX equations inline/block, typeset by **MathJax 4** (AMS, matrices, `cases`, `\mathbb`, `\ce{}` chemistry, colour, `\cancel`…) — same rendering in editor and PDF; native OMML in DOCX and MathML objects in ODT | ✅ `src/core/math`, `src/core/equation` |
 | SVG icons with `currentColor` → recolorable via CSS | ✅ `src/assets/icons` |
 | Web editor: `createEditor`, cell typing/align, image align L/C/R, col/row resize, columns, IME, clipboard allowlist, a11y | ✅ `src/editor-web` |
 | Assets: sniff (PNG/JPEG/WebP/SVG), dimensions, SHA-256, store dedupe & GC | ✅ `src/assets` |
@@ -96,7 +96,7 @@ See `examples/` (vanilla, React, Vue, Svelte, Angular, Astro), backend PDF sampl
 
 ```bash
 pnpm run check:types      # tsc strict
-pnpm run check:zero-deps  # 0 runtime deps
+pnpm run check:deps       # runtime deps limited to the pinned MathJax allowlist
 pnpm run check:circular   # no circular imports, core isolation
 pnpm run check:fixtures   # 33 fixtures validate
 pnpm run check:smoke      # PDF/ODT/DOCX magic + deterministic clock
@@ -112,13 +112,48 @@ pnpm version:set 1.0.4   # bump version (then tag v1.0.4 and push)
 
 Publish is **GitHub Actions only** (push tag `v1.0.4` after setting secret `NPM_TOKEN`).
 
-## Zero dependencies
+## Runtime dependencies
 
 ```json
-"dependencies": {}
+"dependencies": {
+  "@mathjax/src": "4.1.3",
+  "@mathjax/mathjax-newcm-font": "4.1.3",
+  "@mathjax/mathjax-mhchem-font-extension": "4.1.3"
+}
 ```
 
-Verified via `scripts/check-zero-deps.js` and CI. TypeScript, VitePress, and test tools are `devDependencies` only.
+**MathJax is the only runtime dependency**, and it is mandatory: it parses and typesets every LaTeX equation. Everything else is still dependency-free. `scripts/check-deps.js` (CI: `pnpm run check:deps`) fails if any other package is added or if the MathJax packages are not pinned to one exact version. TypeScript, VitePress and test tools are `devDependencies` only.
+
+## LaTeX equations
+
+One engine, every surface: the LaTeX source is parsed **once** by MathJax 4 and that result feeds the editor, validation and every export, so a formula that renders in the editor renders identically everywhere.
+
+| Surface | Output |
+|---|---|
+| Editor / `renderDocumentToHtml` | Inline SVG (scales with font size, inherits `color`) |
+| Validation (`validateLatex`, schema validator, equation dialog) | Real TeX parser errors (`unbalanced-braces`, `unknown-command`, `parse-error`, …) |
+| PDF | Vector glyph outlines (New Computer Modern), no font embedding needed |
+| DOCX | Native Word equations (OMML `m:oMath`), editable in Word |
+| ODT | Embedded formula objects (MathML), editable in LibreOffice Math |
+
+```ts
+import { validateLatex, latexToHtml, latexToMathml, latexToOmml, renderLatex } from "velo-text";
+
+validateLatex("\\frac{a}{b}");             // { valid: true, errors: [] }
+latexToHtml("x^2", { display: true });      // "<svg …>…</svg>"
+latexToMathml("x^2");                       // "<math xmlns=…><msup>…</msup></math>"
+latexToOmml("x^2");                         // "<m:oMath>…</m:oMath>"
+renderLatex("\\sum_i x_i").widthEm;        // metrics, SVG, MathML in one call (cached)
+```
+
+**Server and client.** The engine uses MathJax's DOM-less `liteAdaptor` and imports every font range statically, so it is **synchronous** and runs unchanged in Node (exports, backend fill) and in the browser (editor). No `window`, no network, no lazy `import()`.
+
+- **Bundle size (browser):** MathJax + full font is ≈ 1.5 MB minified / ≈ 500 KB gzip. It is loaded with the editor; there is no CDN fetch.
+- **Bundlers:** `dist/core/math/*.js` are declared in `"sideEffects"`, so Vite/webpack/esbuild keep the font ranges. Do not mark them side-effect free in your own config.
+- **Single MathJax per page:** the engine configures the global `mathjax` loader of `@mathjax/src` as synchronous. If your page also loads MathJax from a `<script>` (the CDN `MathJax` global), that is a separate copy and is not affected.
+- **Supported TeX packages:** `base`, `ams`, `boldsymbol`, `textmacros`, `cancel`, `color`, `mathtools`, `braket`, `cases`, `gensymb`, `upgreek`, `mhchem` (exported as `MATH_PACKAGES`).
+- **Security:** documents are untrusted input. Packages that can define macros or inject markup (`newcommand`, `configmacros`, `require`, `autoload`, `html`, `href`) are **not** loaded; `\def`, `\input`, `\href`, … are rejected by `validateLatex`; source length is capped at `MAX_LATEX_LENGTH` (2000) and macro expansion is bounded.
+- **Invalid LaTeX** never throws during render/export: the editor shows the source with the TeX error, PDF prints the source text (diagnostic `pdf-latex-invalid`), DOCX/ODT write `$source$`.
 
 ## Themes
 
@@ -132,7 +167,7 @@ All colors/sizes via CSS variables (`--pde-*`). Override any token:
 
 - **PDF fonts:** Unmarked text uses Standard-14 Helvetica. **Velo Sans / Serif / Mono / Display** are the same generated TTF in the editor and in PDF. Other `fontFamily` values fall back to Helvetica. ODT/DOCX keep the family name.
 - **Office interop:** ODT/DOCX validated structurally (XML/ZIP) and via LibreOffice headless in CI. Full visual parity with PDF is not yet guaranteed.
-- **PostgreSQL / S3:** Adapters provide typed contracts with in-memory implementations. Real PG driver and S3 SDK are not bundled (zero-deps policy). See `docker-compose.test.yml` for local integration testing.
+- **PostgreSQL / S3:** Adapters provide typed contracts with in-memory implementations. Real PG driver and S3 SDK are not bundled (only MathJax is a runtime dependency). See `docker-compose.test.yml` for local integration testing.
 
 ## License
 

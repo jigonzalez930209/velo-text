@@ -26,8 +26,8 @@ Product columns: **Web + PDF + ODT + DOCX**. Office visual fidelity vs PDF is we
 | color/background | ✅ | ⚠️ pending PDF | ⚠️ | ⚠️ | — |
 | link | ✅ | ⚠️ | ✅ text:a | ✅ w:hyperlink | block `javascript:` |
 | hard-break | ✅ | ✅ | ✅ | ✅ w:br | — |
-| equation inline | ✅ `latexToHtml` | ✅ Helvetica+Symbol | ⚠️ `$latex$` | ⚠️ italic `$latex$` | subset, no OMML |
-| equation block | ✅ display | ✅ centered | ⚠️ | ⚠️ | — |
+| equation inline | ✅ MathJax SVG | ✅ vector outlines | ✅ MathML object | ✅ OMML `m:oMath` | MathJax 4; invalid → `$latex$` |
+| equation block | ✅ display | ✅ centered, display style | ✅ MathML object | ✅ `m:oMathPara` | — |
 | toolbar icons SVG | ✅ currentColor | — | — | — | `src/assets/icons` |
 
 ✅ = v1 producto (Web/PDF) o base interna usable · ⚠️ = limitado / no producto · ❌ = fuera de v1 (§2.2)

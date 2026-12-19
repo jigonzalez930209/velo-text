@@ -12,11 +12,10 @@ export interface PdfDiag {
 
 function latexGap(latex: string, path: string, out: PdfDiag[]): void {
   const box = parseMath(latex, 11);
-  const raw = box.runs.map((r) => r.text).join("");
-  if (raw.includes("\\")) {
+  if (box.error) {
     out.push({
-      code: "pdf-latex-unmapped",
-      message: `LaTeX command left as text in PDF: ${latex.slice(0, 80)}`,
+      code: "pdf-latex-invalid",
+      message: `Invalid LaTeX, shown as source text in PDF (${box.error}): ${latex.slice(0, 80)}`,
       severity: "warning",
       path,
     });

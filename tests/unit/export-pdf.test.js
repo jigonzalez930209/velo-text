@@ -84,14 +84,14 @@ test("exportPdf: color and fontSizePt appear in the content stream", async () =>
   assert(!d.some((x) => x.code === "pdf-marks-ignored"));
 });
 
-test("collectPdfDiagnostics: unmapped latex and skipped cell image", () => {
+test("collectPdfDiagnostics: invalid latex and skipped cell image", () => {
   const g = createIdGenerator("pdf2");
   const doc = createDocument({ idGenerator: g, clock: { nowIso: () => "2026-08-28T12:00:00.000Z" } });
   doc.root.children.push({
     type: "equation-block", id: g.next(), latex: "\\unknowncmd{x}",
   });
   const d = collectPdfDiagnostics(doc, {});
-  assert(d.some((x) => x.code === "pdf-latex-unmapped"), JSON.stringify(d));
+  assert(d.some((x) => x.code === "pdf-latex-invalid"), JSON.stringify(d));
 });
 
 test("exportPdf: list bullets are WinAnsi, not UTF-8 mojibake", async () => {
