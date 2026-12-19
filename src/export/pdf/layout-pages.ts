@@ -5,8 +5,12 @@ import { pdfPageMetrics } from "./page-metrics.js";
 import { emitTable, inlineToSegments, lineVerticalExtent } from "./layout-table.js";
 import { emitColumns } from "./layout-columns.js";
 import { segmentWidthPt } from "./paint.js";
+import type { PdfFace } from "./fonts.js";
 import { resolveDynamicVariables } from "../layout/dynamic-vars.js";
 import { tokenizeLine } from "../../core/code-highlight/index.js";
+import { pdfDocFaceForMarks } from "../../fonts/catalog.js";
+import { CODE_STYLE, calloutStyle } from "../rich-style.js";
+import type { ListNode } from "../../core/model/types.js";
 
 /** Fit an image into the page content box without overflowing. */
 export function pdfImageDisplayPt(
@@ -102,20 +106,30 @@ export function buildPdfPages(doc: PortableDocument): PdfPage[] {
       }
     } else if (b.type === "heading") wrap(inlineToSegments(b.children as never, 20 - b.level * 2, { headingBold: true }), "left", `heading ${b.id} ${b.level}`, 20 - b.level * 2);
     else if (b.type === "list") {
-      for (const it of b.items) {
-        if (it.checked !== undefined) {
-          const checkState = it.checked ? "checked" : "unchecked";
-          wrap(
-            [{ kind: "text", text: "    ", sizePt: 11, face: "Fa" }, ...inlineToSegments(it.content as never, 11)],
-            "left",
-            `list-task ${checkState}`,
-            11
-          );
-        } else {
-          const prefix = b.kind === "ordered" ? "1. " : "•  ";
-          wrap([{ kind: "text", text: prefix, sizePt: 11, face: "Fa" }, ...inlineToSegments(it.content as never, 11)], "left", "list", 11);
-        }
-      }
+      // Nested lists are indented with spaces in the body font (lines carry no indent of their own).
+      const emitList = (list: ListNode, depth: number): void => {
+        const pad = "    ".repeat(depth);
+        list.items.forEach((it, idx) => {
+          if (it.checked !== undefined) {
+            const from = lines.length;
+            wrap(
+              [{ kind: "text", text: `${pad}    `, sizePt: 11, face: "Fa" }, ...inlineToSegments(it.content as never, 11)],
+              "left",
+              `list-task ${it.checked ? "checked" : "unchecked"}${depth ? ` indent-${depth}` : ""}`,
+              11
+            );
+            // Only the first line of a wrapped task carries the checkbox.
+            for (let i = from + 1; i < lines.length; i++) lines[i]!.style = lines[i]!.style.replace("list-task", "task-cont");
+          } else {
+            // Glyphs every embedded document font has (U+25E6 ◦ is missing from Liberation/Noto subsets).
+            const bullets = ["\u2022", "\u2013", "\u00B7"];
+            const prefix = list.kind === "ordered" ? `${idx + 1}. ` : `${bullets[depth % 3]}  `;
+            wrap([{ kind: "text", text: pad + prefix, sizePt: 11, face: "Fa" }, ...inlineToSegments(it.content as never, 11)], "left", "list", 11);
+          }
+          if (it.nested) emitList(it.nested, depth + 1);
+        });
+      };
+      emitList(b, 0);
     } else if (b.type === "table") emitTable(lines, b, activeMaxWidth);
     else if (b.type === "columns") emitColumns(lines, b, activeMaxWidth);
     else if (b.type === "equation-block") {
@@ -156,7 +170,7 @@ export function buildPdfPages(doc: PortableDocument): PdfPage[] {
         const title = (h.children ?? []).map((c) => (c.type === "text" ? c.text : "")).join("");
         const indent = (h.level - 1) * 16;
         lines.push({
-          segments: [{ kind: "text", text: title, sizePt: 10, face: h.level === 1 ? "F4" : "F1" }],
+          segments: [{ kind: "text", text: title, sizePt: 10, face: pdfDocFaceForMarks(h.level === 1, false) ?? "Fa" }],
           yPt: 0,
           sizePt: 10,
           align: "left",
@@ -186,8 +200,8 @@ export function buildPdfPages(doc: PortableDocument): PdfPage[] {
             kind: "text",
             text: `${String(lineNum).padStart(3, " ")} `,
             sizePt: 9,
-            face: "F1",
-            color: "#94a3b8",
+            face: monoFace(false),
+            color: `#${CODE_STYLE.lineNumber}`,
           });
         }
 
@@ -196,7 +210,7 @@ export function buildPdfPages(doc: PortableDocument): PdfPage[] {
             kind: "text",
             text: t.text,
             sizePt: 9,
-            face: t.kind === "keyword" ? "F4" : "F1",
+            face: monoFace(t.kind === "keyword"),
             color: t.colorHex,
           });
         }
@@ -206,45 +220,32 @@ export function buildPdfPages(doc: PortableDocument): PdfPage[] {
           yPt: 0,
           sizePt: 9,
           align: "left",
-          style: `code-line ${b.id}_${i}`,
+          style: `code-line ${b.id}_${i}${i === 0 ? " start" : ""}`,
         });
       }
+      if (lines.length) lines[lines.length - 1]!.style += " end";
     } else if (b.type === "callout") {
       const variant = b.variant ?? "info";
-      const iconLabels: Record<string, string> = {
-        info: "ⓘ INFO",
-        tip: "✦ TIP",
-        warning: "▲ WARNING",
-        danger: "● DANGER",
-        note: "■ NOTE",
-      };
-      const accentColors: Record<string, string> = {
-        info: "#3b82f6",
-        tip: "#10b981",
-        warning: "#f59e0b",
-        danger: "#f43f5e",
-        note: "#64748b",
-      };
-      const label = iconLabels[variant] ?? "INFO";
-      const accent = accentColors[variant] ?? "#3b82f6";
-
-      if (b.title) {
-        lines.push({
-          segments: [{ kind: "text", text: `  ${label}: ${b.title}`, sizePt: 10, face: "F4", color: accent }],
-          yPt: 0,
-          sizePt: 10,
-          align: "left",
-          style: `callout-title ${variant} ${b.id}`,
-        });
-      }
+      const look = calloutStyle(variant);
+      lines.push({
+        segments: [
+          { kind: "text", text: "  ", sizePt: 10, face: "Fa" },
+          { kind: "text", text: b.title || look.label, sizePt: 10, face: pdfDocFaceForMarks(true, false) ?? "Fb", color: `#${look.accent}` },
+        ],
+        yPt: 0,
+        sizePt: 10,
+        align: "left",
+        style: `callout-title ${variant} ${b.id} start`,
+      });
 
       for (const child of b.children ?? []) {
         if (child.type === "paragraph" || child.type === "quote") {
           const segs = inlineToSegments(child.children as never, 10);
-          const indentedSegs: Segment[] = [{ kind: "text", text: "  ", sizePt: 10, face: "F1" }, ...segs];
+          const indentedSegs: Segment[] = [{ kind: "text", text: "  ", sizePt: 10, face: "Fa" }, ...segs];
           wrap(indentedSegs, "left", `callout-line ${variant} ${b.id}`, 10);
         }
       }
+      lines[lines.length - 1]!.style += " end";
     }
   }
 
@@ -297,7 +298,7 @@ export function buildPdfPages(doc: PortableDocument): PdfPage[] {
         const fnY = curEffectiveBottomPt + (curFootnotes.length - 1 - i) * 16;
         cur.push({
           line: {
-            segments: [{ kind: "text", text: `${fn.mark}  ${fn.text}`, sizePt: 9, face: "F1" }],
+            segments: [{ kind: "text", text: `${fn.mark}  ${fn.text}`, sizePt: 9, face: "Fa" }],
             yPt: 0,
             sizePt: 9,
             align: "left",
@@ -415,10 +416,15 @@ export function buildPdfPages(doc: PortableDocument): PdfPage[] {
       y -= cost;
     } else {
       const ext = lineVerticalExtent(line, 16);
-      const paraGap = line.style.endsWith(" last") ? 4 : 2;
-      const cost = ext.above + ext.below + paraGap;
+      // " end" closes a boxed block (code, callout): its background stops there
+      // and the block gets the extra space a paragraph would.
+      const blockEnd = line.style.endsWith(" end");
+      const paraGap = blockEnd ? 8 : line.style.endsWith(" last") ? 4 : 2;
+      const padTop = / start( |$)/.test(line.style) ? 4 : 0;
+      const cost = padTop + ext.above + ext.below + paraGap;
       need(cost);
-      y -= ext.above;
+      y -= padTop + ext.above;
+      line.bandPt = { above: ext.above + padTop, below: ext.below + (blockEnd ? 0 : paraGap) };
       cur.push({ line, yPt: y });
       if (line.style.startsWith("heading ")) {
         const parts = line.style.split(" ");
@@ -538,4 +544,9 @@ export function buildPdfPages(doc: PortableDocument): PdfPage[] {
   }
 
   return pages;
+}
+
+/** Code font (Liberation Mono, embedded like every document font). */
+function monoFace(bold: boolean): PdfFace {
+  return pdfDocFaceForMarks(bold, false, "mono") ?? "Fa";
 }

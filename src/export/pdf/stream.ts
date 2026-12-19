@@ -2,7 +2,13 @@ import { helveticaWidthPt, MATH_CHIP_PAD_X, mathVisualExtents, pdfLiteralString,
 import { pdfEscape, type PdfLine, type PdfPage, type TextSegment } from "./pdf-model.js";
 import type { PortableDocument } from "../../core/model/types.js";
 import { pdfImageDisplayPt } from "./layout-pages.js";
-import { cssColorToPdfRgb, paintTextRun, segmentWidthPt } from "./paint.js";
+import { cssColorToPdfRgb, hexToPdfRgb, paintTextRun, segmentWidthPt } from "./paint.js";
+import { CODE_STYLE, calloutStyle } from "../rich-style.js";
+
+/** "r g b" operands for a hex colour without '#'. */
+function hexToPdfRgbOps(hex: string): string {
+  return hexToPdfRgb(`#${hex}`) ?? "0 0 0";
+}
 import { TABLE_FILLS } from "../../core/model/table-look.js";
 
 function tableCellFillToken(parts: string[]): string | null {
@@ -146,8 +152,8 @@ export function pageContentStream(
     if (line.style.startsWith("code-line")) {
       const rightMarginPt = page.marginRightPt ?? marginPt;
       const w = pageWidthPt - marginPt - rightMarginPt;
-      const rowH = 13;
-      s += `q 0.97 0.98 0.99 rg ${marginPt.toFixed(2)} ${(y - 3).toFixed(2)} ${w.toFixed(2)} ${rowH.toFixed(2)} re f Q\n`;
+      const band = line.bandPt ?? { above: 10, below: 3 };
+      s += `q ${hexToPdfRgbOps(CODE_STYLE.background)} rg ${marginPt.toFixed(2)} ${(y - band.below).toFixed(2)} ${w.toFixed(2)} ${(band.above + band.below).toFixed(2)} re f Q\n`;
     }
 
     if (line.style.startsWith("callout-")) {
@@ -155,34 +161,21 @@ export function pageContentStream(
       const variant = parts[1] || "info";
       const rightMarginPt = page.marginRightPt ?? marginPt;
       const w = pageWidthPt - marginPt - rightMarginPt;
-      const rowH = 15;
-
-      const tints: Record<string, string> = {
-        info: "0.937 0.965 1.000",
-        tip: "0.925 0.992 0.961",
-        warning: "1.000 0.984 0.922",
-        danger: "1.000 0.945 0.949",
-        note: "0.973 0.980 0.988",
-      };
-      const strokes: Record<string, string> = {
-        info: "0.231 0.510 0.965",
-        tip: "0.063 0.725 0.506",
-        warning: "0.961 0.620 0.043",
-        danger: "0.957 0.247 0.369",
-        note: "0.392 0.455 0.545",
-      };
-      const tint = tints[variant] ?? tints.info!;
-      const stroke = strokes[variant] ?? strokes.info!;
-
-      s += `q ${tint} rg ${marginPt.toFixed(2)} ${(y - 4).toFixed(2)} ${w.toFixed(2)} ${rowH.toFixed(2)} re f Q\n`;
-      s += `q 2.5 w ${stroke} RG ${marginPt.toFixed(2)} ${(y - 4).toFixed(2)} m ${marginPt.toFixed(2)} ${(y + 11).toFixed(2)} l S Q\n`;
+      const look = calloutStyle(variant);
+      const band = line.bandPt ?? { above: 11, below: 4 };
+      const top = y + band.above;
+      const bottom = y - band.below;
+      s += `q ${hexToPdfRgbOps(look.tint)} rg ${marginPt.toFixed(2)} ${bottom.toFixed(2)} ${w.toFixed(2)} ${(top - bottom).toFixed(2)} re f Q\n`;
+      s += `q 2.5 w ${hexToPdfRgbOps(look.accent)} RG ${marginPt.toFixed(2)} ${bottom.toFixed(2)} m ${marginPt.toFixed(2)} ${top.toFixed(2)} l S Q\n`;
     }
 
     if (line.style.startsWith("list-task")) {
       const isChecked = line.style.includes("checked") && !line.style.includes("unchecked");
-      s += `q 0.8 w 0.4 0.4 0.4 RG ${marginPt.toFixed(2)} ${(y - 1).toFixed(2)} 10.00 10.00 re S Q\n`;
+      // Nested tasks: the box moves with the indent spaces the layout put before the text.
+      const depth = Number(/indent-(\d+)/.exec(line.style)?.[1] ?? 0);
+      const bx = marginPt + (depth ? segmentWidthPt("    ".repeat(depth), 11, "Fa") : 0);
+      s += `q 0.8 w 0.4 0.4 0.4 RG ${bx.toFixed(2)} ${(y - 1).toFixed(2)} 10.00 10.00 re S Q\n`;
       if (isChecked) {
-        const bx = marginPt;
         const by = y - 1;
         s += `q 1.2 w 0.1 0.6 0.2 RG ${(bx + 2).toFixed(2)} ${(by + 5).toFixed(2)} m ${(bx + 4.5).toFixed(2)} ${(by + 2.5).toFixed(2)} l ${(bx + 8).toFixed(2)} ${(by + 8).toFixed(2)} l S Q\n`;
       }

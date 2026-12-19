@@ -5,7 +5,8 @@
 import { loadExportAssets } from "../assets.js";
 import { ZipWriter } from "../zip/zipWriter.js";
 import type { PortableDocument, BinarySink, Clock } from "../../core/model/types.js";
-import { buildDocument } from "./document-xml.js";
+import { buildDocumentParts } from "./document-xml.js";
+import { buildNumbering } from "./rich-blocks.js";
 import { placeholderPng, needsRasterFallback } from "../../assets/png/placeholder.js";
 import { prepareExportImages } from "../images/prepare.js";
 import {
@@ -40,10 +41,12 @@ export class DocxWriter {
     const zip = new ZipWriter();
     zip.add("[Content_Types].xml", buildContentTypes(document));
     zip.add("_rels/.rels", buildRels());
-    zip.add("word/document.xml", buildDocument(document));
+    const body = buildDocumentParts(document);
+    zip.add("word/document.xml", body.xml);
     zip.add("word/styles.xml", buildStyles());
     zip.add("word/settings.xml", buildSettings());
-    zip.add("word/_rels/document.xml.rels", buildDocRels(document));
+    zip.add("word/numbering.xml", buildNumbering(body.ctx.lists));
+    zip.add("word/_rels/document.xml.rels", buildDocRels(document, body.ctx.links));
     zip.add("docProps/core.xml", buildCoreProps(document));
     zip.add("docProps/app.xml", buildAppProps());
 

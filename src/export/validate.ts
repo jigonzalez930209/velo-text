@@ -83,13 +83,14 @@ export function validateOdt(bytes: Uint8Array): ValidationIssue[] {
 export function validateDocx(bytes: Uint8Array): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) issues.push({ code: "docx-not-zip", severity: "error", message: "Not a ZIP" });
-  const text = new TextDecoder().decode(bytes.slice(0, 8000));
+  // Whole package: the rels part can sit past the first few KB (styles, numbering…).
+  const text = new TextDecoder().decode(bytes);
   if (!text.includes("[Content_Types].xml")) issues.push({ code: "docx-content-types-missing", severity: "error", message: "Missing [Content_Types].xml" });
   if (!text.includes("_rels/.rels")) issues.push({ code: "docx-rels-missing", severity: "error", message: "Missing _rels/.rels" });
   if (!text.includes("word/document.xml")) issues.push({ code: "docx-document-missing", severity: "error", message: "Missing word/document.xml" });
   if (!text.includes("w:document")) issues.push({ code: "docx-w-document", severity: "error", message: "Missing w:document" });
   // Check rels IDs are unique and targets exist
-  const relIds = [...text.matchAll(/Id="([^"]+)"/g)].map((m) => m[1]);
+  const relIds = [...text.matchAll(/<Relationship\b[^>]*?\sId="([^"]+)"/g)].map((m) => m[1]);
   const dup = relIds.filter((id, i) => relIds.indexOf(id) !== i);
   if (dup.length) issues.push({ code: "docx-dup-rel-id", severity: "error", message: `Duplicate rel Id ${dup[0]}` });
   // Check that every rId in document.xml has a matching rel (simplified: check rId_ prefix)

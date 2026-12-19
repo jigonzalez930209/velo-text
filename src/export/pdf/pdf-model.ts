@@ -59,6 +59,11 @@ export interface PdfLine {
   sizePt: number;
   align: "left" | "center" | "right" | "justify";
   style: string;
+  /**
+   * Vertical space the page flow gave this line, around its baseline (pt).
+   * Backgrounds (code, callouts) fill exactly this band, so they join without gaps.
+   */
+  bandPt?: { above: number; below: number };
 }
 
 export interface PdfHeadingAnchor {

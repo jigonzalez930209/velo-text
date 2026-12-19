@@ -8,6 +8,19 @@ import { ZipWriter } from "../zip/zipWriter.js";
 import { ODT_DEFAULT_SIZE_PT, writeFormulaFrame, writeFormulaManifest, writeFormulaParts, type OdtFormula } from "./formula.js";
 import type { PortableDocument, BinarySink, Clock } from "../../core/model/types.js";
 import { prepareExportImages } from "../images/prepare.js";
+import { isAllowedUri } from "../rich-style.js";
+import {
+  ODT_STYLE_NAMESPACES,
+  TextStyles,
+  runStyleOf,
+  writeCallout,
+  writeCalloutAutomaticStyles,
+  writeCodeBlock,
+  writeList,
+  writeRichNamedStyles,
+  writeSpaced,
+  type OdtContext,
+} from "./rich-blocks.js";
 
 interface ResolvedAssetStub {
   id: string;
@@ -21,6 +34,8 @@ export class OdtWriter {
   private formulas: OdtFormula[] = [];
   /** Size (pt) of the text the next formula sits in: follows the paragraph's runs. */
   private contextSizePt = ODT_DEFAULT_SIZE_PT;
+  /** Per-export state shared with the rich block writers. */
+  private ctx!: OdtContext;
   constructor(opts: { clock?: Clock } = {}) {
     this.clock = opts.clock ?? { nowIso: () => new Date().toISOString() };
   }
@@ -29,6 +44,11 @@ export class OdtWriter {
     await loadExportAssets();
     const zip = new ZipWriter();
     this.formulas = [];
+    this.ctx = {
+      styles: new TextStyles(),
+      writeBlock: (w, b) => this.writeBlock(w, b, document),
+      writeInline: (w, i) => this.writeInline(w, i, document),
+    };
     const content = this.buildContent(document);
     zip.add("mimetype", "application/vnd.oasis.opendocument.text", { method: 0 });
     zip.add("META-INF/manifest.xml", this.buildManifest(document));
@@ -84,19 +104,15 @@ export class OdtWriter {
       "xmlns:table": "urn:oasis:names:tc:opendocument:xmlns:table:1.0",
       "office:version": "1.3",
     });
-    // Automatic text styles, one per font size used by text runs (marks.fontSizePt).
-    const sizes = collectFontSizes(doc.root.children);
-    if (sizes.length) {
-      w.open("office:automatic-styles");
-      for (const pt of sizes) {
-        w.open("style:style", { "style:name": sizeStyleName(pt), "style:family": "text" });
-        w.selfClose("style:text-properties", { "fo:font-size": `${pt}pt` });
-        w.close();
-      }
-      w.close();
-    }
+    // The body is written first: it decides which automatic styles exist.
+    const body = new XmlWriter();
+    for (const block of doc.root.children) this.writeBlock(body, block as unknown as Record<string, unknown>, doc);
+    w.open("office:automatic-styles");
+    this.ctx.styles.write(w);
+    writeCalloutAutomaticStyles(w);
+    w.close();
     w.open("office:body").open("office:text");
-    for (const block of doc.root.children) this.writeBlock(w, block as unknown as Record<string, unknown>, doc);
+    w.raw(body.toString());
     w.close().close().close();
     return w.toString();
   }
@@ -123,18 +139,16 @@ export class OdtWriter {
         w.close();
         break;
       }
-      case "list": {
-        const kind = (block.kind as string) === "ordered" ? "Numbered" : "Bulleted";
-        w.open("text:list", { "text:style-name": kind });
-        for (const item of (block.items as Array<Record<string, unknown>>) ?? []) {
-          w.open("text:list-item").open("text:p", { "text:style-name": "Standard" });
-          for (const c of (item.content as Array<Record<string, unknown>>) ?? []) this.writeInline(w, c, doc);
-          w.close().close();
-          if (item.nested) this.writeBlock(w, item.nested as Record<string, unknown>, doc);
-        }
-        w.close();
+      case "list":
+        this.contextSizePt = ODT_DEFAULT_SIZE_PT;
+        writeList(w, this.ctx, block);
         break;
-      }
+      case "code-block":
+        writeCodeBlock(w, this.ctx, block);
+        break;
+      case "callout":
+        writeCallout(w, this.ctx, block);
+        break;
       case "table": {
         w.open("table:table", { "table:name": block.id as string, "table:style-name": "Table1" });
         for (const _col of (block.columns as unknown[]) ?? []) w.selfClose("table:table-column", { "table:style-name": "TableColumn" });
@@ -216,25 +230,22 @@ export class OdtWriter {
 
   private writeInline(w: XmlWriter, inl: Record<string, unknown>, doc: PortableDocument): void {
     if (inl.type === "text") {
-      const txt = inl.text as string;
-      const marks = inl.marks as Record<string, unknown> | undefined;
-      const size = validSize(marks?.fontSizePt);
+      const style = runStyleOf(inl.marks as Record<string, unknown> | undefined);
       // Formulas after this run take its size (same rule as the editor and PDF).
-      this.contextSizePt = size ?? ODT_DEFAULT_SIZE_PT;
-      const hasMarks = marks && Object.keys(marks).some((k) => k !== "fontSizePt");
-      if (size) w.open("text:span", { "text:style-name": sizeStyleName(size) });
-      if (hasMarks) {
-        w.open("text:span", { "text:style-name": "Strong" });
-        w.text(txt);
-        w.close();
-      } else w.text(txt);
-      if (size) w.close();
+      this.contextSizePt = style.sizePt ?? ODT_DEFAULT_SIZE_PT;
+      const name = this.ctx.styles.nameFor(style);
+      if (name) w.open("text:span", { "text:style-name": name });
+      writeSpaced(w, inl.text as string);
+      if (name) w.close();
     } else if (inl.type === "variable") {
       w.text(inl.source as string);
     } else if (inl.type === "link") {
-      w.open("text:a", { "xlink:href": inl.href as string });
-      for (const c of (inl.children as Array<Record<string, unknown>>) ?? []) this.writeInline(w, c, doc);
-      w.close();
+      const href = inl.href as string | undefined;
+      const children = (inl.children as Array<Record<string, unknown>>) ?? [];
+      // Unsafe or missing target: keep the text, drop the link.
+      if (isAllowedUri(href)) w.open("text:a", { "xlink:type": "simple", "xlink:href": href!.trim(), "text:style-name": "Internet_20_link" });
+      for (const c of children) this.writeInline(w, c, doc);
+      if (isAllowedUri(href)) w.close();
     } else if (inl.type === "hard-break") {
       w.selfClose("text:line-break");
     } else if (inl.type === "inline-image") {
@@ -256,12 +267,15 @@ export class OdtWriter {
       "xmlns:office": "urn:oasis:names:tc:opendocument:xmlns:office:1.0",
       "xmlns:style": "urn:oasis:names:tc:opendocument:xmlns:style:1.0",
       "xmlns:fo": "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0",
+      ...ODT_STYLE_NAMESPACES,
       "office:version": "1.3",
     });
     w.open("office:styles");
     w.open("style:default-style", { "style:family": "paragraph" }).selfClose("style:paragraph-properties").close();
-    w.open("style:style", { "style:name": "Standard", "style:family": "paragraph" }).close();
-    w.open("style:style", { "style:name": "Heading_1", "style:family": "paragraph", "style:parent-style-name": "Standard" }).close();
+    w.open("style:style", { "style:name": "Standard", "style:family": "paragraph" });
+    w.selfClose("style:paragraph-properties", { "fo:margin-bottom": "0.21cm" });
+    w.close();
+    writeRichNamedStyles(w);
     for (const a of ["center", "right"] as const) {
       w.open("style:style", { "style:name": `Align_${a}`, "style:family": "paragraph", "style:parent-style-name": "Standard" });
       w.selfClose("style:paragraph-properties", { "fo:text-align": a });
@@ -307,32 +321,4 @@ export class OdtWriter {
     w.close().close().close();
     return w.toString();
   }
-}
-
-function validSize(v: unknown): number | undefined {
-  return typeof v === "number" && Number.isFinite(v) && v > 0 && v <= 400 ? Math.round(v * 10) / 10 : undefined;
-}
-
-function sizeStyleName(pt: number): string {
-  return `T_size_${String(pt).replace(".", "_")}`;
-}
-
-/** Every distinct text size used in the document, in a stable order. */
-function collectFontSizes(nodes: unknown): number[] {
-  const found = new Set<number>();
-  const walk = (n: unknown): void => {
-    if (Array.isArray(n)) {
-      n.forEach(walk);
-      return;
-    }
-    if (!n || typeof n !== "object") return;
-    const o = n as Record<string, unknown>;
-    if (o.type === "text") {
-      const size = validSize((o.marks as { fontSizePt?: unknown } | undefined)?.fontSizePt);
-      if (size) found.add(size);
-    }
-    for (const v of Object.values(o)) if (v && typeof v === "object") walk(v);
-  };
-  walk(nodes);
-  return [...found].sort((a, b) => a - b);
 }

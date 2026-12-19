@@ -73,10 +73,14 @@ function walkBlocks(blocks: BlockNode[] | undefined, path: string, out: PdfDiag[
     if (b.type === "paragraph" || b.type === "heading" || b.type === "quote") {
       walkInlines((b as { children?: InlineNode[] }).children, p, out, marksOnce, unmappedOnce);
     } else if (b.type === "list") {
-      for (const it of (b as { items: Array<{ id: string; content: InlineNode[]; nested?: BlockNode }> }).items) {
-        walkInlines(it.content, `${p}/${it.id}`, out, marksOnce, unmappedOnce);
-        if (it.nested) out.push({ code: "pdf-skip-nested-list", message: "Nested list is not laid out in PDF", severity: "warning", path: `${p}/${it.id}` });
-      }
+      type Item = { id: string; content: InlineNode[]; nested?: { items: Item[] } };
+      const walkItems = (items: Item[], base: string): void => {
+        for (const it of items) {
+          walkInlines(it.content, `${base}/${it.id}`, out, marksOnce, unmappedOnce);
+          if (it.nested) walkItems(it.nested.items ?? [], `${base}/${it.id}`);
+        }
+      };
+      walkItems((b as unknown as { items: Item[] }).items, p);
     } else if (b.type === "table") {
       for (const row of (b as { rows: Array<{ id: string; cells: Array<{ id: string; blocks: BlockNode[] }> }> }).rows) {
         for (const cell of row.cells) {

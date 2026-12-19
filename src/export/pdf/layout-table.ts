@@ -1,3 +1,4 @@
+import { isAllowedUri } from "../rich-style.js";
 import type { TableNode } from "../../core/model/types.js";
 import type { TextMarks } from "../../core/model/primitives.js";
 import { DENSITY_PT, TABLE_FILLS, cellFill, cellVAlign } from "../../core/model/table-look.js";
@@ -16,16 +17,12 @@ type Inline = {
   children?: Array<{ text?: string; marks?: TextMarks }>;
 };
 
-export function isAllowedUri(url?: string): boolean {
-  if (!url || typeof url !== "string") return false;
-  const trimmed = url.trim().toLowerCase();
-  return trimmed.startsWith("https://") || trimmed.startsWith("http://") || trimmed.startsWith("mailto:");
-}
+export { isAllowedUri };
 
 function textStyle(marks: TextMarks | undefined, defaultSizePt: number, headingBold?: boolean, linkHref?: string): Omit<TextSegment, "kind" | "text"> {
   return {
     sizePt: marks?.fontSizePt && marks.fontSizePt > 0 ? marks.fontSizePt : defaultSizePt,
-    face: pdfFaceForMarks(!!(marks?.bold || marks?.code || headingBold), !!marks?.italic, marks?.fontFamily),
+    face: pdfFaceForMarks(!!(marks?.bold || headingBold), !!marks?.italic, marks?.code ? "mono" : marks?.fontFamily),
     color: cssToHex6(marks?.color) ?? marks?.color,
     background: cssToHex6(marks?.background) ?? marks?.background,
     underline: !!marks?.underline,
@@ -65,7 +62,9 @@ export function inlineToSegments(children: Inline[], sizePt: number, opts?: { he
       const href = (c as unknown as { href?: string }).href;
       const validHref = isAllowedUri(href) ? href : undefined;
       for (const child of c.children ?? []) {
-        append(child.text ?? "", { ...child.marks, underline: true, color: child.marks?.color ?? "#2563eb" }, validHref);
+        // Unsafe or missing target: plain text, like DOCX and ODT.
+        if (validHref) append(child.text ?? "", { ...child.marks, underline: true, color: child.marks?.color ?? "#2563eb" }, validHref);
+        else append(child.text ?? "", child.marks);
       }
     } else if (c.type === "footnote-ref") {
       flush();
@@ -74,7 +73,7 @@ export function inlineToSegments(children: Inline[], sizePt: number, opts?: { he
         kind: "text",
         text: mark,
         sizePt: Math.max(6, Math.round(sizePt * 0.7)),
-        face: "F4",
+        face: pdfFaceForMarks(true, false),
       });
     }
   }

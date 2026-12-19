@@ -124,8 +124,8 @@ test("code-block: PDF export writes colored code tokens and background bar", asy
   await writer.write(doc, sink);
   const pdfText = Buffer.from(writtenBytes).toString("latin1");
 
-  // 1. Verify code container background fill (0.97 0.98 0.99 rg)
-  assert(pdfText.includes("0.97 0.98 0.99 rg"), "Must include neutral code container background fill");
+  // 1. Verify code container background fill (CODE_STYLE.background #F8FAFC)
+  assert(pdfText.includes("0.973 0.980 0.988 rg"), "Must include neutral code container background fill");
 
   // 2. Verify code content is rendered
   assert(pdfText.includes("const") || pdfText.includes("pdf test"), "Must render code content");
