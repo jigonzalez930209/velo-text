@@ -90,3 +90,16 @@ test("icons: color override works", () => {
   assert(svg.includes("var(--pde-color-primary)"));
   assert(svg.includes('width="20"'));
 });
+
+test("equation: latexSafetyErrors matches whole commands and escaped braces", async () => {
+  const { latexSafetyErrors } = await import("../../dist/core/equation/index.js");
+  assert(latexSafetyErrors("\\definecolor{a}{rgb}{1,0,0}").length === 0, "\\definecolor is not \\def");
+  assert(latexSafetyErrors("\\left\\{ x \\right.").length === 0, "escaped brace is not a group");
+  assert(latexSafetyErrors("\\def\\x{1}")[0].code === "forbidden-command");
+  assert(latexSafetyErrors("a } b {")[0].code === "unbalanced-braces");
+  const { validateDocument } = await import("../../dist/core/schema/validator.js");
+  const { createDocument, createIdGenerator } = await import("../../dist/core/model/factories.js");
+  const doc = createDocument({ idGenerator: createIdGenerator("v"), clock: { nowIso: () => "2026-01-01T00:00:00.000Z" } });
+  doc.root.children.push({ type: "equation-block", id: "eb", latex: "\\left\\{ x \\right." });
+  assert(validateDocument(doc).valid, JSON.stringify(validateDocument(doc).errors));
+});

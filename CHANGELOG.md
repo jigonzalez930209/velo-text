@@ -24,6 +24,9 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and [
 ### Fixed
 - DOCX `docProps/core.xml` declares the `xsi` namespace; ODT `content.xml`/`meta.xml` declare `table`/`meta` namespaces (strict XML parsers rejected them)
 - Inline equations keep `display` when the editor re-reads the DOM
+- `\label` no longer fails (TeX state is reset per formula)
+- DOCX: the body of `∑`/`∫` ends at the next relation (`∑ xᵢ = 5` keeps `= 5` outside)
+- Schema validator: `\definecolor` is no longer mistaken for `\def`, escaped `\{`/`\}` no longer count as braces; inline and block equations share one rule set
 
 ### Changed
 - Toolbar and table chrome wrap instead of nested horizontal scroll

@@ -4,6 +4,19 @@
  * Also validates LaTeX equation nodes (simple subset).
  */
 import type { PortableDocument, BlockNode, InlineNode } from "../model/types.js";
+import { latexSafetyErrors } from "../equation/index.js";
+
+/** Structural LaTeX checks (no TeX parse, so validation stays fast). */
+function checkLatex(latex: unknown, path: string, err: (path: string, code: string, message: string) => void): void {
+  if (typeof latex !== "string") {
+    err(`${path}/latex`, "required", "equation latex required");
+    return;
+  }
+  for (const e of latexSafetyErrors(latex)) {
+    const message = e.code === "required" ? "equation latex required" : e.code === "too-long" ? "equation too long (max 2000 chars)" : `${e.message} in LaTeX: ${latex.slice(0, 30)}`;
+    err(`${path}/latex`, e.code, message);
+  }
+}
 
 export interface ValidationError {
   path: string;
@@ -86,24 +99,7 @@ export function validateDocument(doc: PortableDocument, opts: ValidateOptions = 
       if (node.href && /^javascript:/i.test(node.href)) err(`${path}/href`, "unsafe-url", "javascript: url forbidden");
       if (Array.isArray(node.children)) node.children.forEach((c, i) => validateInline(c as InlineNode, `${path}/children/${i}`));
     }
-    if (node.type === "equation") {
-      if (typeof node.latex !== "string" || !node.latex.trim()) err(`${path}/latex`, "required", "equation latex required");
-      else {
-        if (node.latex.length > 2000) err(`${path}/latex`, "too-long", "equation too long (max 2000 chars)");
-        // Simple LaTeX subset allowlist: letters, numbers, \command, {}, ^_, +-=/*, (), [], fractions, sqrt, greek, etc.
-        // For v1 we allow most printable except dangerous control sequences like \input, \write, \def, \include.
-        const forbidden = ["\\input", "\\write", "\\def", "\\include", "\\catcode", "\\openout", "\\immediate"];
-        if (forbidden.some((f) => node.latex.includes(f))) err(`${path}/latex`, "forbidden-command", `forbidden LaTeX command in ${node.latex.slice(0, 30)}`);
-        // Balanced braces check (simple)
-        let depth = 0;
-        for (const ch of node.latex) {
-          if (ch === "{") depth++;
-          if (ch === "}") depth--;
-          if (depth < 0) break;
-        }
-        if (depth !== 0) err(`${path}/latex`, "unbalanced-braces", "unbalanced braces in LaTeX");
-      }
-    }
+    if (node.type === "equation") checkLatex(node.latex, path, err);
   }
 
   function validateBlock(node: BlockNode, path: string): void {
@@ -161,21 +157,7 @@ export function validateDocument(doc: PortableDocument, opts: ValidateOptions = 
           if (Array.isArray(col.blocks)) col.blocks.forEach((b, bi) => validateBlock(b, `${path}/columns/${i}/blocks/${bi}`));
         });
     }
-    if (node.type === "equation-block") {
-      if (typeof node.latex !== "string" || !node.latex.trim()) err(`${path}/latex`, "required", "equation latex required");
-      else {
-        if (node.latex.length > 2000) err(`${path}/latex`, "too-long", "equation too long (max 2000 chars)");
-        const forbidden = ["\\input", "\\write", "\\def", "\\include"];
-        if (forbidden.some((f) => node.latex.includes(f))) err(`${path}/latex`, "forbidden-command", "forbidden LaTeX command");
-        let depth = 0;
-        for (const ch of node.latex) {
-          if (ch === "{") depth++;
-          if (ch === "}") depth--;
-          if (depth < 0) break;
-        }
-        if (depth !== 0) err(`${path}/latex`, "unbalanced-braces", "unbalanced braces");
-      }
-    }
+    if (node.type === "equation-block") checkLatex(node.latex, path, err);
   }
 
   if (doc.root?.children) {

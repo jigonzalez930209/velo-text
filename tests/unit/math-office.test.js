@@ -185,3 +185,16 @@ test("omml: variants, mhchem base and arrows", () => {
   assert(!ce.includes("<m:e></m:e>") && ce.includes(">→<"));
   assert(latexToOmml("\\hat{x}").includes('<m:chr m:val="\u0302"/>'));
 });
+
+test("engine: \\label works and does not leak between formulas", () => {
+  assert(renderLatex("\\label{eq:a} x = 1").ok, "label in a single formula");
+  assert(renderLatex("\\label{eq:a} y = 2").ok, "same label in another formula");
+  assert(renderLatex("\\label{eq:a} y = 2", { display: true }).ok);
+});
+
+test("omml: n-ary body stops at the next relation", () => {
+  const x = latexToOmml("\\sum_i x_i = 5");
+  assert(x.indexOf("</m:nary>") < x.lastIndexOf(">=<"), x);
+  const y = latexToOmml("\\int_0^1 f\\,dx \\leq 2");
+  assert(y.indexOf("</m:nary>") < y.indexOf("≤"), y);
+});

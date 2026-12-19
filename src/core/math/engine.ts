@@ -72,6 +72,8 @@ interface Engine {
   adaptor: LiteAdaptor;
   doc: ReturnType<typeof mathjax.document>;
   mml: SerializedMmlVisitor;
+  /** Clear TeX state shared across conversions (\label names, equation numbers). */
+  reset: () => void;
 }
 
 let engine: Engine | null = null;
@@ -99,7 +101,7 @@ function getEngine(): Engine {
   const font = new MathJaxNewcmFont();
   const svg = new SVG({ fontCache: "none", font, linebreaks: { inline: false } } as never);
   const doc = mathjax.document("", { InputJax: tex, OutputJax: svg });
-  engine = { adaptor, doc, mml: new SerializedMmlVisitor() };
+  engine = { adaptor, doc, mml: new SerializedMmlVisitor(), reset: () => tex.reset() };
   return engine;
 }
 
@@ -150,13 +152,16 @@ export function renderLatex(latex: string, opts: { display?: boolean } = {}): Ma
   if (pre) return failure(pre);
   let result: MathRender;
   try {
-    const { adaptor, doc, mml } = getEngine();
+    const { adaptor, doc, mml, reset } = getEngine();
+    // Every formula is independent: labels from earlier renders must not leak in.
+    reset();
     const container = doc.convert(latex, { display });
     const svgEl = adaptor.firstChild(container) as never;
     const viewBox = (adaptor.getAttribute(svgEl, "viewBox") ?? "0 0 0 0").split(/\s+/).map(Number);
     const [, minY = 0, w = 0, h = 0] = viewBox;
     // data-latex attributes would duplicate the source in every <g>; drop them.
     stripAttr(adaptor, svgEl, "data-latex");
+    reset();
     const tree = doc.convert(latex, { display, end: STATE.CONVERT }) as MmlNode;
     result = {
       ok: true,
@@ -185,7 +190,9 @@ function stripAttr(adaptor: LiteAdaptor, node: never, name: string): void {
 export function latexToMmlTree(latex: string, display = false): MmlNode {
   const pre = preflight(latex);
   if (pre) throw new Error(pre);
-  return getEngine().doc.convert(latex, { display, end: STATE.CONVERT }) as MmlNode;
+  const { doc, reset } = getEngine();
+  reset();
+  return doc.convert(latex, { display, end: STATE.CONVERT }) as MmlNode;
 }
 
 /** Validate with the real TeX parser. */

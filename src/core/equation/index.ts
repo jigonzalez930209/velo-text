@@ -12,26 +12,43 @@ export { MAX_LATEX_LENGTH };
 /** Primitives that read/write files or redefine TeX; rejected even before parsing. */
 const FORBIDDEN_COMMANDS = ["\\input", "\\write", "\\def", "\\include", "\\catcode", "\\openout", "\\immediate", "\\loop", "\\repeat", "\\newcommand", "\\renewcommand", "\\require", "\\href", "\\url"];
 
+/**
+ * Cheap structural checks (no TeX parsing): length, forbidden primitives matched
+ * as whole command names (so `\definecolor` is not mistaken for `\def`), and brace
+ * balance ignoring escaped `\{` / `\}`. Shared by the schema validator.
+ */
+export function latexSafetyErrors(latex: string): LatexValidationResult["errors"] {
+  const errors: LatexValidationResult["errors"] = [];
+  if (!latex || !latex.trim()) return [{ code: "required", message: "latex required" }];
+  if (latex.length > MAX_LATEX_LENGTH) return [{ code: "too-long", message: `max ${MAX_LATEX_LENGTH} chars` }];
+  const commands = new Set(latex.match(/\\[a-zA-Z]+/g) ?? []);
+  for (const forb of FORBIDDEN_COMMANDS) {
+    if (commands.has(forb)) errors.push({ code: "forbidden-command", message: `forbidden ${forb}` });
+  }
+  let depth = 0;
+  for (let i = 0; i < latex.length && depth >= 0; i++) {
+    const ch = latex[i];
+    if (ch === "\\") i++; // skip the escaped character (\{, \}, \\)
+    else if (ch === "{") depth++;
+    else if (ch === "}") depth--;
+  }
+  if (depth !== 0) errors.push({ code: "unbalanced-braces", message: "unbalanced braces" });
+  return errors;
+}
+
 export interface LatexValidationResult {
   valid: boolean;
   errors: Array<{ code: string; message: string }>;
 }
 
 export function validateLatex(latex: string): LatexValidationResult {
-  const errors: LatexValidationResult["errors"] = [];
-  if (!latex || !latex.trim()) errors.push({ code: "required", message: "latex required" });
-  else if (latex.length > MAX_LATEX_LENGTH) errors.push({ code: "too-long", message: `max ${MAX_LATEX_LENGTH} chars` });
-  else {
-    for (const forb of FORBIDDEN_COMMANDS) {
-      if (new RegExp(`${forb.replace(/\\/g, "\\\\")}(?![a-zA-Z])`).test(latex)) errors.push({ code: "forbidden-command", message: `forbidden ${forb}` });
-    }
-    if (!errors.length) {
-      const r = renderLatex(latex);
-      if (!r.ok) {
-        const msg = r.error ?? "invalid latex";
-        const code = /brace/i.test(msg) ? "unbalanced-braces" : /undefined control sequence/i.test(msg) ? "unknown-command" : "parse-error";
-        errors.push({ code, message: msg });
-      }
+  const errors = latexSafetyErrors(latex);
+  if (!errors.length) {
+    const r = renderLatex(latex);
+    if (!r.ok) {
+      const msg = r.error ?? "invalid latex";
+      const code = /brace/i.test(msg) ? "unbalanced-braces" : /undefined control sequence/i.test(msg) ? "unknown-command" : "parse-error";
+      errors.push({ code, message: msg });
     }
   }
   return { valid: errors.length === 0, errors };

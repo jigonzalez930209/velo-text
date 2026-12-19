@@ -98,6 +98,14 @@ function run(text: string, variant: unknown, upright: boolean): string {
 
 const SCRIPTS = new Set(["msub", "msup", "msubsup"]);
 
+const RELATIONS = new Set([..."=<>≤≥≠≈≡∼≃≅∝≪≫∈∉∋⊂⊃⊆⊇→←↔⇒⇐⇔⟶⟵⟹⟸⟺↦∣∥⊥≺≻⪯⪰"]);
+/** TeX relation class (mo texClass REL = 3) or a well-known relation symbol. */
+function isRelation(n: Node): boolean {
+  const c = core(n);
+  if (!c || c.kind !== "mo") return false;
+  return (c as unknown as { texClass?: number }).texClass === 3 || RELATIONS.has(textOf(c));
+}
+
 const arg = (tag: string, n: Node | null): string => `<m:${tag}>${n ? conv(n) : ""}</m:${tag}>`;
 
 function nary(chr: string, sub: Node | null, sup: Node | null, body: string, undOvr: boolean): string {
@@ -120,8 +128,11 @@ function convSeq(list: Node[]): string {
       const under = n.kind === "munder" || n.kind === "munderover";
       const sub = n.kind === "msub" || n.kind === "msubsup" || n.kind === "munder" || n.kind === "munderover" ? child(n, 1) : null;
       const sup = n.kind === "msup" || n.kind === "mover" ? child(n, 1) : n.kind === "msubsup" || n.kind === "munderover" ? child(n, 2) : null;
-      const rest = list.slice(i + 1);
-      chunks.push(nary(chr, sub, sup, convSeq(rest), under));
+      // The operand runs up to the next relation (∑ xᵢ = 5 → body "xᵢ", then "= 5").
+      let end = i + 1;
+      while (end < list.length && !isRelation(list[end]!)) end++;
+      chunks.push(nary(chr, sub, sup, convSeq(list.slice(i + 1, end)), under));
+      chunks.push(convSeq(list.slice(end)));
       return chunks.join("");
     }
     // mhchem (and \vphantom tricks) put scripts on an empty base; Word would draw a
