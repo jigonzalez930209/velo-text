@@ -4,20 +4,57 @@ import type { PortableDocument } from "../../core/model/types.js";
 import { umToEmu } from "../layout/units.js";
 import { isAllowedUri } from "../rich-style.js";
 import { writeCallout, writeCodeBlock, writeList, type DocxContext } from "./rich-blocks.js";
+import {
+  buildHeaderFooterParts,
+  umToTwips,
+  writeFootnoteRef,
+  writeSectPr,
+  writeToc,
+  type FootnoteState,
+  type HeaderFooterPart,
+} from "./layout-parts.js";
+import {
+  basePageGeometry,
+  footnoteMarks,
+  headingBookmark,
+  sectionGeometry,
+  tocEntries,
+  type PageGeometry,
+} from "../layout/document-outline.js";
+import { headingPageNumbers } from "../pdf/layout-pages.js";
+import type { SectionSettings } from "../../core/model/types.js";
+
+/** Everything the body writer tracks besides the XML itself. */
+export interface DocxState extends DocxContext {
+  footnotes: FootnoteState;
+  headerFooter: { parts: HeaderFooterPart[]; evenAndOdd: boolean; titlePage: boolean };
+  /** Geometry of the section being written (changes at each section break). */
+  geometry: PageGeometry;
+  /** Heading id → page number, from the PDF pagination (only when there is a TOC). */
+  headingPages: Map<string, number> | null;
+  /** Bookmark ids are numeric and unique per document. */
+  bookmarkSeq: number;
+}
 
 export interface DocxBody {
   xml: string;
-  /** Relationships and parts the body refers to (links, list instances…). */
-  ctx: DocxContext;
+  /** Relationships and parts the body refers to (links, list instances, headers, footnotes…). */
+  ctx: DocxState;
 }
 
 /** word/document.xml, plus what the other parts need to match it. */
 export function buildDocumentParts(doc: PortableDocument): DocxBody {
-  const ctx: DocxContext = {
+  const geometry = basePageGeometry(doc);
+  const ctx: DocxState = {
     links: new Map(),
     lists: [],
     writeBlock: (w, b) => writeBlock(w, b, doc, ctx),
     writeInline: (w, i) => writeInline(w, i, doc, ctx),
+    footnotes: { ids: new Map(), marks: footnoteMarks(doc) },
+    headerFooter: buildHeaderFooterParts(doc, geometry),
+    geometry,
+    headingPages: doc.root.children.some((b) => b.type === "table-of-contents") ? headingPageNumbers(doc) : null,
+    bookmarkSeq: 0,
   };
   return { xml: renderDocument(doc, ctx), ctx };
 }
@@ -26,7 +63,16 @@ export function buildDocument(doc: PortableDocument): string {
   return buildDocumentParts(doc).xml;
 }
 
-function renderDocument(doc: PortableDocument, ctx: DocxContext): string {
+function contentTwips(g: PageGeometry): number {
+  return umToTwips(g.widthUm - g.marginUm.left - g.marginUm.right);
+}
+
+function sectPr(w: XmlWriter, doc: PortableDocument, ctx: DocxState): void {
+  const hf = doc.page.headerFooter;
+  writeSectPr(w, ctx.geometry, ctx.headerFooter, hf?.headerDistanceUm, hf?.footerDistanceUm);
+}
+
+function renderDocument(doc: PortableDocument, ctx: DocxState): string {
     const w = new XmlWriter().declaration();
     w.open("w:document", {
       "xmlns:w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
@@ -38,16 +84,13 @@ function renderDocument(doc: PortableDocument, ctx: DocxContext): string {
     });
     w.open("w:body");
     for (const block of doc.root.children) writeBlock(w, block as unknown as Record<string, unknown>, doc, ctx);
-    // section props
-    w.open("w:sectPr");
-    w.selfClose("w:pgSz", { "w:w": "11906", "w:h": "16838" }); // A4 in twips
-    w.selfClose("w:pgMar", { "w:top": "1134", "w:right": "1134", "w:bottom": "1134", "w:left": "1134" });
-    w.close();
+    // The last section's properties close the body.
+    sectPr(w, doc, ctx);
     w.close().close();
     return w.toString();
   }
 
-function writeBlock(w: XmlWriter, block: Record<string, unknown>, doc: PortableDocument, ctx: DocxContext): void {
+function writeBlock(w: XmlWriter, block: Record<string, unknown>, doc: PortableDocument, ctx: DocxState): void {
     switch (block.type as string) {
       case "paragraph": {
         w.open("w:p");
@@ -62,9 +105,13 @@ function writeBlock(w: XmlWriter, block: Record<string, unknown>, doc: PortableD
       }
       case "heading": {
         const level = (block.level as number) ?? 1;
+        // Every heading is a bookmark target (TOC links, cross references).
+        const bm = String(ctx.bookmarkSeq++);
         w.open("w:p");
-        w.open("w:pPr").open("w:pStyle", { "w:val": `Heading${level}` }).close().close();
+        w.open("w:pPr").open("w:pStyle", { "w:val": `Heading${Math.min(Math.max(level, 1), 6)}` }).close().close();
+        w.selfClose("w:bookmarkStart", { "w:id": bm, "w:name": headingBookmark(block.id as string) });
         for (const inl of (block.children as Array<Record<string, unknown>>) ?? []) writeInline(w, inl, doc, ctx);
+        w.selfClose("w:bookmarkEnd", { "w:id": bm });
         w.close();
         break;
       }
@@ -80,6 +127,17 @@ function writeBlock(w: XmlWriter, block: Record<string, unknown>, doc: PortableD
         break;
       case "code-block":
         writeCodeBlock(w, block);
+        break;
+      case "section-break": {
+        // Word closes a section with the sectPr of the paragraph that ends it.
+        w.open("w:p").open("w:pPr");
+        sectPr(w, doc, ctx);
+        w.close().close();
+        ctx.geometry = sectionGeometry(doc, block.settings as SectionSettings | undefined);
+        break;
+      }
+      case "table-of-contents":
+        writeToc(w, tocEntries(doc, Number(block.maxDepth ?? 3)), ctx.headingPages ?? new Map(), block, contentTwips(ctx.geometry));
         break;
       case "callout":
         writeCallout(w, ctx, block);
@@ -194,7 +252,7 @@ function writeParagraphProps(w: XmlWriter, block: Record<string, unknown>): void
     }
   }
 
-function writeInline(w: XmlWriter, inl: Record<string, unknown>, doc: PortableDocument, ctx: DocxContext): void {
+function writeInline(w: XmlWriter, inl: Record<string, unknown>, doc: PortableDocument, ctx: DocxState): void {
     if (inl.type === "text") {
       w.open("w:r");
       const marks = inl.marks as Record<string, unknown> | undefined;
@@ -231,6 +289,8 @@ function writeInline(w: XmlWriter, inl: Record<string, unknown>, doc: PortableDo
       w.open("w:hyperlink", { "r:id": rId, "w:history": "1" });
       for (const c of children) writeInline(w, { ...c, marks: { ...(c.marks as object | undefined), link: true } }, doc, ctx);
       w.close();
+    } else if (inl.type === "footnote-ref") {
+      writeFootnoteRef(w, ctx.footnotes, inl.footnoteId as string);
     } else if (inl.type === "hard-break") {
       w.open("w:r").selfClose("w:br").close();
     } else if (inl.type === "inline-image") {

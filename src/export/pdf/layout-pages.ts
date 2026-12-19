@@ -7,6 +7,7 @@ import { emitColumns } from "./layout-columns.js";
 import { segmentWidthPt } from "./paint.js";
 import type { PdfFace } from "./fonts.js";
 import { resolveDynamicVariables } from "../layout/dynamic-vars.js";
+import { withFootnoteMarks } from "../layout/document-outline.js";
 import { tokenizeLine } from "../../core/code-highlight/index.js";
 import { pdfDocFaceForMarks } from "../../fonts/catalog.js";
 import { CODE_STYLE, calloutStyle } from "../rich-style.js";
@@ -34,7 +35,21 @@ export function pdfImageDisplayPt(
   return { wPt, hPt };
 }
 
-export function buildPdfPages(doc: PortableDocument): PdfPage[] {
+/**
+ * Page number of each heading as the PDF paginates the document. DOCX and ODT
+ * use it to fill their table of contents, so all three formats agree.
+ */
+export function headingPageNumbers(doc: PortableDocument): Map<string, number> {
+  const pages = new Map<string, number>();
+  buildPdfPages(doc).forEach((page, i) => {
+    for (const h of page.headings ?? []) if (!pages.has(h.id)) pages.set(h.id, page.pageNumber ?? i + 1);
+  });
+  return pages;
+}
+
+export function buildPdfPages(source: PortableDocument): PdfPage[] {
+  // Footnote refs get their final mark (1, 2, 3… or the custom one) up front.
+  const doc = withFootnoteMarks(source);
   const m = pdfPageMetrics(doc);
   const pageHeightPt = m.heightPt;
   const pageWidthPt = m.widthPt;
@@ -90,19 +105,35 @@ export function buildPdfPages(doc: PortableDocument): PdfPage[] {
     if (lines.length > from) lines[lines.length - 1]!.style = `${style} last`;
   };
 
+  /** Footnote id → its lines (9 pt, wrapped to the text width), filled at the first reference. */
+  const footnoteLines = new Map<string, Segment[][]>();
+  const layoutFootnote = (fnId: string, mark: string, maxW: number): Segment[][] => {
+    const out: Segment[][] = [];
+    const blocks = doc.footnotes?.[fnId]?.blocks ?? [];
+    blocks.forEach((fb, i) => {
+      if (fb.type !== "paragraph" && fb.type !== "quote") return;
+      const segs = inlineToSegments(fb.children as never, 9);
+      const lead: Segment[] = i === 0 ? [{ kind: "text", text: `${mark}  `, sizePt: 9, face: "Fa" }] : [];
+      out.push(...wrapSegments([...lead, ...segs], maxW));
+    });
+    if (!out.length) out.push([{ kind: "text", text: mark, sizePt: 9, face: "Fa" }]);
+    return out;
+  };
+
   for (const b of doc.root.children) {
     if (b.type === "paragraph" || b.type === "quote") {
       const from = lines.length;
       wrap(inlineToSegments(b.children as never, 11), (b as { align?: string }).align ?? "left", b.type, 11);
+      // Footnotes referenced here: laid out once (wrapped, links kept) and
+      // attached to the line so the page that holds it also holds the note.
       const fnRefs = (b.children ?? []).filter((c) => (c as { type: string }).type === "footnote-ref");
       for (const fnRef of fnRefs) {
         const fnId = (fnRef as unknown as { footnoteId: string }).footnoteId;
-        const mark = (fnRef as unknown as { customMark?: string }).customMark ?? "1";
-        const fnDef = doc.footnotes?.[fnId];
-        const text = fnDef ? fnDef.blocks.map((fb) => (fb.type === "paragraph" ? (fb.children ?? []).map((x) => (x as { text?: string }).text ?? "").join("") : "")).join(" ") : "";
-        if (lines.length > from) {
-          lines[lines.length - 1]!.style += ` fn:${fnId}:${encodeURIComponent(mark)}:${encodeURIComponent(text)}`;
+        if (!footnoteLines.has(fnId)) {
+          const mark = (fnRef as unknown as { customMark?: string }).customMark ?? "1";
+          footnoteLines.set(fnId, layoutFootnote(fnId, mark, activeMaxWidth));
         }
+        if (lines.length > from) lines[lines.length - 1]!.style += ` fn:${fnId}`;
       }
     } else if (b.type === "heading") wrap(inlineToSegments(b.children as never, 20 - b.level * 2, { headingBold: true }), "left", `heading ${b.id} ${b.level}`, 20 - b.level * 2);
     else if (b.type === "list") {
@@ -277,37 +308,38 @@ export function buildPdfPages(doc: PortableDocument): PdfPage[] {
     };
   };
 
-  let curFootnotes: Array<{ id: string; mark: string; text: string }> = [];
+  /** Clickable areas of the line's links (left-aligned text lines). */
+  const collectUriLinks = (line: PdfLine, yPt: number): void => {
+    let segX = curMarginLeftPt;
+    for (const seg of line.segments) {
+      const segW = seg.kind === "text"
+        ? segmentWidthPt(seg.text, seg.sizePt, seg.face)
+        : (seg.kind === "math" ? seg.math.widthPt + 8 : (seg.kind === "rule" ? seg.widthPt : 0));
+      if (seg.kind === "text" && seg.linkHref) {
+        curUriLinks.push({ rectPt: [segX, yPt - 2, segX + segW, yPt + seg.sizePt + 2], uri: seg.linkHref });
+      }
+      segX += segW;
+    }
+  };
+
+  let curFootnotes: string[] = [];
   let curFootnoteReservePt = 0;
+  const FOOTNOTE_LINE_PT = 11;
 
   const flushFootnotesToCur = (): void => {
-    if (curFootnotes.length > 0) {
-      const dividerY = curEffectiveBottomPt + curFootnotes.length * 16 + 4;
-      cur.push({
-        line: {
-          segments: [{ kind: "rule", widthPt: 141.7 }],
-          yPt: 0,
-          sizePt: 10,
-          align: "left",
-          style: "footnote-divider",
-        },
-        yPt: dividerY,
-      });
-      for (let i = 0; i < curFootnotes.length; i++) {
-        const fn = curFootnotes[i]!;
-        const fnY = curEffectiveBottomPt + (curFootnotes.length - 1 - i) * 16;
-        cur.push({
-          line: {
-            segments: [{ kind: "text", text: `${fn.mark}  ${fn.text}`, sizePt: 9, face: "Fa" }],
-            yPt: 0,
-            sizePt: 9,
-            align: "left",
-            style: `footnote ${fn.id}`,
-          },
-          yPt: fnY,
-        });
-      }
-    }
+    if (!curFootnotes.length) return;
+    const rows = curFootnotes.flatMap((id) => (footnoteLines.get(id) ?? []).map((segments) => ({ id, segments })));
+    const dividerY = curEffectiveBottomPt + rows.length * FOOTNOTE_LINE_PT + 4;
+    cur.push({
+      line: { segments: [{ kind: "rule", widthPt: 141.7 }], yPt: 0, sizePt: 10, align: "left", style: "footnote-divider" },
+      yPt: dividerY,
+    });
+    rows.forEach((row, i) => {
+      const fnY = curEffectiveBottomPt + (rows.length - 1 - i) * FOOTNOTE_LINE_PT;
+      const line: PdfLine = { segments: row.segments, yPt: 0, sizePt: 9, align: "left", style: `footnote ${row.id}` };
+      cur.push({ line, yPt: fnY });
+      collectUriLinks(line, fnY);
+    });
   };
 
   const pages: PdfPage[] = [];
@@ -331,18 +363,11 @@ export function buildPdfPages(doc: PortableDocument): PdfPage[] {
   };
   let tableRow = -1;
   for (const line of lines) {
-    const fnMatch = line.style.match(/fn:([^:]+):([^:]+):([^\s]+)/g);
-    if (fnMatch) {
-      for (const m of fnMatch) {
-        const parts = m.split(":");
-        const fnId = parts[1]!;
-        const mark = decodeURIComponent(parts[2]!);
-        const text = decodeURIComponent(parts[3]!);
-        if (!curFootnotes.some((x) => x.id === fnId)) {
-          curFootnotes.push({ id: fnId, mark, text });
-          curFootnoteReservePt += 18;
-        }
-      }
+    for (const m of line.style.matchAll(/ fn:(\S+)/g)) {
+      const fnId = m[1]!;
+      if (curFootnotes.includes(fnId)) continue;
+      curFootnotes.push(fnId);
+      curFootnoteReservePt += (footnoteLines.get(fnId)?.length ?? 1) * FOOTNOTE_LINE_PT + (curFootnotes.length === 1 ? 6 : 0);
     }
     if (line.style === "page-break") {
       startPage();
@@ -444,19 +469,7 @@ export function buildPdfPages(doc: PortableDocument): PdfPage[] {
         });
       }
 
-      let segX = curMarginLeftPt;
-      for (const seg of line.segments) {
-        const segW = seg.kind === "text"
-          ? segmentWidthPt(seg.text, seg.sizePt, seg.face)
-          : (seg.kind === "math" ? seg.math.widthPt + 8 : (seg.kind === "rule" ? seg.widthPt : 0));
-        if (seg.kind === "text" && seg.linkHref) {
-          curUriLinks.push({
-            rectPt: [segX, y - 2, segX + segW, y + seg.sizePt + 2],
-            uri: seg.linkHref,
-          });
-        }
-        segX += segW;
-      }
+      collectUriLinks(line, y);
       y -= ext.below + paraGap;
     }
   }
@@ -549,4 +562,43 @@ export function buildPdfPages(doc: PortableDocument): PdfPage[] {
 /** Code font (Liberation Mono, embedded like every document font). */
 function monoFace(bold: boolean): PdfFace {
   return pdfDocFaceForMarks(bold, false, "mono") ?? "Fa";
+}
+
+/** Greedy word wrap of segments into lines no wider than maxW (pt). */
+function wrapSegments(segs: Segment[], maxW: number): Segment[][] {
+  const out: Segment[][] = [];
+  let cur: Segment[] = [];
+  let curW = 0;
+  const push = (seg: Segment, w: number): void => {
+    if (curW + w > maxW && cur.length) {
+      out.push(cur);
+      cur = [];
+      curW = 0;
+      if (seg.kind === "text" && !seg.text.trim()) return; // no leading space on a new line
+    }
+    cur.push(seg);
+    curW += w;
+  };
+  for (const s of segs) {
+    if (s.kind === "text") {
+      for (const part of s.text.split(/(\s+)/)) if (part) push({ ...s, text: part }, segmentWidthPt(part, s.sizePt, s.face));
+    } else if (s.kind === "math") push(s, s.math.widthPt + 8);
+  }
+  if (cur.length) out.push(cur);
+  return out.map(mergeRuns);
+}
+
+/** Joins neighbouring text segments that look the same (fewer PDF text runs). */
+function mergeRuns(line: Segment[]): Segment[] {
+  const out: Segment[] = [];
+  for (const seg of line) {
+    const prev = out[out.length - 1];
+    if (
+      prev && prev.kind === "text" && seg.kind === "text"
+      && prev.sizePt === seg.sizePt && prev.face === seg.face && prev.color === seg.color && prev.background === seg.background
+      && prev.underline === seg.underline && prev.strike === seg.strike && prev.linkHref === seg.linkHref && prev.risePt === seg.risePt
+    ) out[out.length - 1] = { ...prev, text: prev.text + seg.text };
+    else out.push(seg);
+  }
+  return out;
 }

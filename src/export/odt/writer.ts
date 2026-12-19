@@ -21,6 +21,20 @@ import {
   writeSpaced,
   type OdtContext,
 } from "./rich-blocks.js";
+import {
+  writeFootnoteRef,
+  writeLayoutNamedStyles,
+  writeMasterPages,
+  writeNotesConfiguration,
+  writePageLayouts,
+  writeToc,
+  writeZoneStyles,
+  type OdtFootnotes,
+  type OdtSection,
+} from "./layout-parts.js";
+import { basePageGeometry, footnoteMarks, headingBookmark, sectionGeometry, tocEntries } from "../layout/document-outline.js";
+import { headingPageNumbers } from "../pdf/layout-pages.js";
+import type { SectionSettings } from "../../core/model/types.js";
 
 interface ResolvedAssetStub {
   id: string;
@@ -36,6 +50,20 @@ export class OdtWriter {
   private contextSizePt = ODT_DEFAULT_SIZE_PT;
   /** Per-export state shared with the rich block writers. */
   private ctx!: OdtContext;
+  /** Page geometry of every section; [0] is the document's ("Standard" master page). */
+  private sections: OdtSection[] = [];
+  private sectionIndex = 0;
+  /**
+   * What the next paragraph must start with: a new master page (section break)
+   * and/or a new page (page break). ODF puts both on the paragraph's style.
+   */
+  private pendingMaster: { master?: string; pageNumber?: number; breakBefore?: boolean } | null = null;
+  /** Automatic paragraph styles carrying a master page or a page break. */
+  private masterStyles = new Map<string, { parent: string; master?: string; pageNumber?: number; breakBefore?: boolean }>();
+  private notes: OdtFootnotes = { marks: new Map(), written: new Set() };
+  private inFootnote = false;
+  private headingPages: Map<string, number> | null = null;
+  private tocCount = 0;
   constructor(opts: { clock?: Clock } = {}) {
     this.clock = opts.clock ?? { nowIso: () => new Date().toISOString() };
   }
@@ -44,6 +72,7 @@ export class OdtWriter {
     await loadExportAssets();
     const zip = new ZipWriter();
     this.formulas = [];
+    this.prepareLayout(document);
     this.ctx = {
       styles: new TextStyles(),
       writeBlock: (w, b) => this.writeBlock(w, b, document),
@@ -72,6 +101,36 @@ export class OdtWriter {
     await sink.write(bytes);
     await sink.close?.();
     return { byteLength: bytes.length };
+  }
+
+  /** Sections, footnote marks and TOC page numbers, before content.xml is written. */
+  private prepareLayout(doc: PortableDocument): void {
+    this.sections = [{ master: "Standard", layout: "pm1", geometry: basePageGeometry(doc) }];
+    for (const b of doc.root.children) {
+      if (b.type !== "section-break") continue;
+      const n = this.sections.length;
+      this.sections.push({ master: `Section_${n}`, layout: `pm${n + 1}`, geometry: sectionGeometry(doc, b.settings as SectionSettings | undefined) });
+    }
+    this.sectionIndex = 0;
+    this.pendingMaster = null;
+    this.masterStyles = new Map();
+    this.notes = { marks: footnoteMarks(doc), written: new Set() };
+    this.inFootnote = false;
+    this.headingPages = doc.root.children.some((b) => b.type === "table-of-contents") ? headingPageNumbers(doc) : null;
+    this.tocCount = 0;
+  }
+
+  /**
+   * Paragraph style for a block: the base one, or — right after a section
+   * break — an automatic style that also switches the master page.
+   */
+  private paraStyle(base: string): string {
+    if (!this.pendingMaster || this.inFootnote) return base;
+    const { master, pageNumber, breakBefore } = this.pendingMaster;
+    this.pendingMaster = null;
+    const name = master ? `MP_${master}_${base}` : `PB_${base}`;
+    this.masterStyles.set(name, { parent: base, master, pageNumber, breakBefore: !master && breakBefore });
+    return name;
   }
 
   private buildManifest(doc: PortableDocument): string {
@@ -110,6 +169,16 @@ export class OdtWriter {
     w.open("office:automatic-styles");
     this.ctx.styles.write(w);
     writeCalloutAutomaticStyles(w);
+    for (const [name, m] of this.masterStyles) {
+      const attrs: Record<string, string> = { "style:name": name, "style:family": "paragraph", "style:parent-style-name": m.parent };
+      if (m.master) attrs["style:master-page-name"] = m.master;
+      w.open("style:style", attrs);
+      // A master page switch already starts a page; "auto" keeps counting, a number restarts it.
+      if (m.master) w.selfClose("style:paragraph-properties", { "style:page-number": m.pageNumber !== undefined ? String(m.pageNumber) : "auto" });
+      else w.selfClose("style:paragraph-properties", { "fo:break-before": "page" });
+      w.close();
+    }
+    w.open("style:style", { "style:name": "Sect_TOC", "style:family": "section" }).close();
     w.close();
     w.open("office:body").open("office:text");
     w.raw(body.toString());
@@ -118,23 +187,30 @@ export class OdtWriter {
   }
 
   private writeBlock(w: XmlWriter, block: Record<string, unknown>, doc: PortableDocument): void {
+    // After a section break only a paragraph can switch the master page:
+    // blocks that are not one get an empty paragraph in front.
+    if (this.pendingMaster && !this.inFootnote && !["paragraph", "heading", "quote", "equation-block", "section-break", "page-break"].includes(block.type as string)) {
+      w.selfClose("text:p", { "text:style-name": this.paraStyle("Standard") });
+    }
     switch (block.type as string) {
       case "paragraph": {
         this.contextSizePt = ODT_DEFAULT_SIZE_PT;
-        w.open("text:p", { "text:style-name": "Standard" });
+        w.open("text:p", { "text:style-name": this.paraStyle(this.inFootnote ? "Footnote" : "Standard") });
         for (const inl of (block.children as Array<Record<string, unknown>>) ?? []) this.writeInline(w, inl, doc);
         w.close();
         break;
       }
       case "heading": {
         const level = (block.level as number) ?? 1;
-        w.open("text:h", { "text:style-name": `Heading_${level}`, "text:outline-level": String(level) });
+        w.open("text:h", { "text:style-name": this.paraStyle(`Heading_${Math.min(Math.max(level, 1), 6)}`), "text:outline-level": String(level) });
+        // Bookmark for the table of contents links.
+        if (!this.inFootnote) w.selfClose("text:bookmark", { "text:name": headingBookmark(block.id as string) });
         for (const inl of (block.children as Array<Record<string, unknown>>) ?? []) this.writeInline(w, inl, doc);
         w.close();
         break;
       }
       case "quote": {
-        w.open("text:p", { "text:style-name": "Quotations" });
+        w.open("text:p", { "text:style-name": this.paraStyle("Quotations") });
         for (const inl of (block.children as Array<Record<string, unknown>>) ?? []) this.writeInline(w, inl, doc);
         w.close();
         break;
@@ -148,6 +224,15 @@ export class OdtWriter {
         break;
       case "callout":
         writeCallout(w, this.ctx, block);
+        break;
+      case "section-break": {
+        const next = this.sections[++this.sectionIndex];
+        if (next) this.pendingMaster = { master: next.master, pageNumber: next.geometry.startPageNumber };
+
+        break;
+      }
+      case "table-of-contents":
+        writeToc(w, tocEntries(doc, Number(block.maxDepth ?? 3)), this.headingPages ?? new Map(), block, `TOC${++this.tocCount}`);
         break;
       case "table": {
         w.open("table:table", { "table:name": block.id as string, "table:style-name": "Table1" });
@@ -204,7 +289,8 @@ export class OdtWriter {
         break;
       }
       case "page-break":
-        w.selfClose("text:page-break");
+        // ODF has no break element: the next paragraph starts the page (fo:break-before).
+        if (!this.inFootnote) this.pendingMaster = { ...(this.pendingMaster ?? {}), breakBefore: true };
         break;
       case "horizontal-rule":
         w.open("text:p", { "text:style-name": "Horizontal_20_Line" }).text("---").close();
@@ -212,7 +298,7 @@ export class OdtWriter {
       case "equation-block": {
         this.contextSizePt = ODT_DEFAULT_SIZE_PT;
         // Native ODF formula object (MathML); invalid LaTeX falls back to the source text.
-        w.open("text:p", { "text:style-name": "Equation" });
+        w.open("text:p", { "text:style-name": this.paraStyle("Equation") });
         if (!this.writeFormula(w, block.latex as string, true)) {
           w.open("text:span", { "text:style-name": "Equation" }).text(`$${block.latex as string}$`).close();
         }
@@ -246,6 +332,13 @@ export class OdtWriter {
       if (isAllowedUri(href)) w.open("text:a", { "xlink:type": "simple", "xlink:href": href!.trim(), "text:style-name": "Internet_20_link" });
       for (const c of children) this.writeInline(w, c, doc);
       if (isAllowedUri(href)) w.close();
+    } else if (inl.type === "footnote-ref") {
+      writeFootnoteRef(w, this.notes, inl.footnoteId as string, doc, (fw, b) => {
+        const was = this.inFootnote;
+        this.inFootnote = true;
+        this.writeBlock(fw, b, doc);
+        this.inFootnote = was;
+      });
     } else if (inl.type === "hard-break") {
       w.selfClose("text:line-break");
     } else if (inl.type === "inline-image") {
@@ -261,21 +354,25 @@ export class OdtWriter {
     } else w.text(`[${inl.type as string}]`);
   }
 
-  private buildStyles(_doc: PortableDocument): string {
+  private buildStyles(doc: PortableDocument): string {
     const w = new XmlWriter().declaration();
     w.open("office:document-styles", {
       "xmlns:office": "urn:oasis:names:tc:opendocument:xmlns:office:1.0",
       "xmlns:style": "urn:oasis:names:tc:opendocument:xmlns:style:1.0",
       "xmlns:fo": "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0",
+      "xmlns:svg": "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0",
       ...ODT_STYLE_NAMESPACES,
       "office:version": "1.3",
     });
     w.open("office:styles");
+    writeNotesConfiguration(w);
     w.open("style:default-style", { "style:family": "paragraph" }).selfClose("style:paragraph-properties").close();
     w.open("style:style", { "style:name": "Standard", "style:family": "paragraph" });
     w.selfClose("style:paragraph-properties", { "fo:margin-bottom": "0.21cm" });
     w.close();
     writeRichNamedStyles(w);
+    writeZoneStyles(w, this.sections[0]!.geometry);
+    writeLayoutNamedStyles(w, this.sections[0]!.geometry);
     for (const a of ["center", "right"] as const) {
       w.open("style:style", { "style:name": `Align_${a}`, "style:family": "paragraph", "style:parent-style-name": "Standard" });
       w.selfClose("style:paragraph-properties", { "fo:text-align": a });
@@ -293,7 +390,13 @@ export class OdtWriter {
     w.open("style:style", { "style:name": "Equation", "style:family": "text" });
     w.selfClose("style:text-properties", { "style:font-name": "Liberation Mono", "fo:font-family": "monospace" });
     w.close();
-    w.close().close();
+    w.close(); // office:styles
+    // Page size, margins and orientation of every section, then their master pages.
+    w.open("office:automatic-styles");
+    writePageLayouts(w, this.sections, doc);
+    w.close();
+    writeMasterPages(w, this.sections, doc);
+    w.close();
     return w.toString();
   }
 

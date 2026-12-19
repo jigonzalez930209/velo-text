@@ -262,6 +262,7 @@ function paintOpts(seg: TextSegment, fallbackSize: number, whiteFg: boolean) {
     background: seg.background,
     underline: seg.underline,
     strike: seg.strike,
+    risePt: seg.risePt,
   };
 }
 

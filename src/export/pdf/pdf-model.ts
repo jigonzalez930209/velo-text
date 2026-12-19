@@ -42,6 +42,8 @@ export type TextSegment = {
   underline?: boolean;
   strike?: boolean;
   linkHref?: string;
+  /** Baseline offset in pt (positive = raised): footnote marks. */
+  risePt?: number;
 };
 
 export type Segment =

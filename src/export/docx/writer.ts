@@ -9,11 +9,14 @@ import { buildDocumentParts } from "./document-xml.js";
 import { buildNumbering } from "./rich-blocks.js";
 import { placeholderPng, needsRasterFallback } from "../../assets/png/placeholder.js";
 import { prepareExportImages } from "../images/prepare.js";
+import { buildFootnotes } from "./layout-parts.js";
 import {
+  type ExtraPart,
   buildAppProps,
   buildContentTypes,
   buildCoreProps,
   buildDocRels,
+  buildLinkRels,
   buildRels,
   buildSettings,
   buildStyles,
@@ -39,14 +42,33 @@ export class DocxWriter {
     await loadExportAssets();
     void this.clock;
     const zip = new ZipWriter();
-    zip.add("[Content_Types].xml", buildContentTypes(document));
-    zip.add("_rels/.rels", buildRels());
     const body = buildDocumentParts(document);
+    const { ctx } = body;
+    const extra: ExtraPart[] = ctx.headerFooter.parts.map((p) => ({ rId: p.rId, target: p.target, kind: p.kind }));
+    const hasFootnotes = ctx.footnotes.ids.size > 0;
+    if (hasFootnotes) extra.push({ rId: "rIdFootnotes", target: "footnotes.xml", kind: "footnotes" });
+    // Footnotes are a part of their own: their links live in footnotes.xml.rels.
+    let footnotesXml = "";
+    let footnoteLinks = new Map<string, string>();
+    if (hasFootnotes) {
+      const bodyLinks = ctx.links;
+      ctx.links = footnoteLinks;
+      footnotesXml = buildFootnotes(document, ctx.footnotes, ctx.writeBlock);
+      footnoteLinks = ctx.links;
+      ctx.links = bodyLinks;
+    }
+    zip.add("[Content_Types].xml", buildContentTypes(document, extra));
+    zip.add("_rels/.rels", buildRels());
     zip.add("word/document.xml", body.xml);
+    zip.add("word/_rels/document.xml.rels", buildDocRels(document, ctx.links, extra));
     zip.add("word/styles.xml", buildStyles());
-    zip.add("word/settings.xml", buildSettings());
-    zip.add("word/numbering.xml", buildNumbering(body.ctx.lists));
-    zip.add("word/_rels/document.xml.rels", buildDocRels(document, body.ctx.links));
+    zip.add("word/settings.xml", buildSettings({ evenAndOddHeaders: ctx.headerFooter.evenAndOdd, footnotes: hasFootnotes }));
+    zip.add("word/numbering.xml", buildNumbering(ctx.lists));
+    for (const p of ctx.headerFooter.parts) zip.add(`word/${p.target}`, p.xml);
+    if (hasFootnotes) {
+      zip.add("word/footnotes.xml", footnotesXml);
+      if (footnoteLinks.size) zip.add("word/_rels/footnotes.xml.rels", buildLinkRels(footnoteLinks));
+    }
     zip.add("docProps/core.xml", buildCoreProps(document));
     zip.add("docProps/app.xml", buildAppProps());
 

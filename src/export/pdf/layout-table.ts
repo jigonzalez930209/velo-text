@@ -73,7 +73,8 @@ export function inlineToSegments(children: Inline[], sizePt: number, opts?: { he
         kind: "text",
         text: mark,
         sizePt: Math.max(6, Math.round(sizePt * 0.7)),
-        face: pdfFaceForMarks(true, false),
+        face: pdfFaceForMarks(false, false),
+        risePt: Math.round(sizePt * 0.35 * 10) / 10,
       });
     }
   }
