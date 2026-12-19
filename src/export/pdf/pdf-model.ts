@@ -41,6 +41,9 @@ export type TextSegment = {
   background?: string;
   underline?: boolean;
   strike?: boolean;
+  linkHref?: string;
+  /** Baseline offset in pt (positive = raised): footnote marks. */
+  risePt?: number;
 };
 
 export type Segment =
@@ -58,6 +61,28 @@ export interface PdfLine {
   sizePt: number;
   align: "left" | "center" | "right" | "justify";
   style: string;
+  /**
+   * Vertical space the page flow gave this line, around its baseline (pt).
+   * Backgrounds (code, callouts) fill exactly this band, so they join without gaps.
+   */
+  bandPt?: { above: number; below: number };
+}
+
+export interface PdfHeadingAnchor {
+  id: string;
+  title: string;
+  level: number;
+  yPt: number;
+}
+
+export interface PdfTocLink {
+  rectPt: [number, number, number, number];
+  headingId: string;
+}
+
+export interface PdfUriLink {
+  rectPt: [number, number, number, number];
+  uri: string;
 }
 
 export interface PdfPage {
@@ -65,6 +90,11 @@ export interface PdfPage {
   widthPt: number;
   heightPt: number;
   marginPt: number;
+  marginRightPt?: number;
+  pageNumber?: number;
+  headings?: PdfHeadingAnchor[];
+  tocLinks?: PdfTocLink[];
+  uriLinks?: PdfUriLink[];
   objNum?: number;
 }
 

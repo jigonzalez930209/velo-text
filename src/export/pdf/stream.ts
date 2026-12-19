@@ -2,7 +2,13 @@ import { helveticaWidthPt, MATH_CHIP_PAD_X, mathVisualExtents, pdfLiteralString,
 import { pdfEscape, type PdfLine, type PdfPage, type TextSegment } from "./pdf-model.js";
 import type { PortableDocument } from "../../core/model/types.js";
 import { pdfImageDisplayPt } from "./layout-pages.js";
-import { cssColorToPdfRgb, paintTextRun, segmentWidthPt } from "./paint.js";
+import { cssColorToPdfRgb, hexToPdfRgb, paintTextRun, segmentWidthPt } from "./paint.js";
+import { CODE_STYLE, calloutStyle } from "../rich-style.js";
+
+/** "r g b" operands for a hex colour without '#'. */
+function hexToPdfRgbOps(hex: string): string {
+  return hexToPdfRgb(`#${hex}`) ?? "0 0 0";
+}
 import { TABLE_FILLS } from "../../core/model/table-look.js";
 
 function tableCellFillToken(parts: string[]): string | null {
@@ -137,6 +143,85 @@ export function pageContentStream(
       continue;
     }
 
+    if (line.style === "footnote-divider") {
+      s += `0.5 w 0.4 0.4 0.4 RG\n${marginPt.toFixed(2)} ${y.toFixed(2)} m ${(marginPt + 141.7).toFixed(2)} ${y.toFixed(2)} l S\n0 0 0 RG\n`;
+      cursorX = marginPt;
+      continue;
+    }
+
+    if (line.style.startsWith("code-line")) {
+      const rightMarginPt = page.marginRightPt ?? marginPt;
+      const w = pageWidthPt - marginPt - rightMarginPt;
+      const band = line.bandPt ?? { above: 10, below: 3 };
+      s += `q ${hexToPdfRgbOps(CODE_STYLE.background)} rg ${marginPt.toFixed(2)} ${(y - band.below).toFixed(2)} ${w.toFixed(2)} ${(band.above + band.below).toFixed(2)} re f Q\n`;
+    }
+
+    if (line.style.startsWith("callout-")) {
+      const parts = line.style.split(" ");
+      const variant = parts[1] || "info";
+      const rightMarginPt = page.marginRightPt ?? marginPt;
+      const w = pageWidthPt - marginPt - rightMarginPt;
+      const look = calloutStyle(variant);
+      const band = line.bandPt ?? { above: 11, below: 4 };
+      const top = y + band.above;
+      const bottom = y - band.below;
+      s += `q ${hexToPdfRgbOps(look.tint)} rg ${marginPt.toFixed(2)} ${bottom.toFixed(2)} ${w.toFixed(2)} ${(top - bottom).toFixed(2)} re f Q\n`;
+      s += `q 2.5 w ${hexToPdfRgbOps(look.accent)} RG ${marginPt.toFixed(2)} ${bottom.toFixed(2)} m ${marginPt.toFixed(2)} ${top.toFixed(2)} l S Q\n`;
+    }
+
+    if (line.style.startsWith("list-task")) {
+      const isChecked = line.style.includes("checked") && !line.style.includes("unchecked");
+      // Nested tasks: the box moves with the indent spaces the layout put before the text.
+      const depth = Number(/indent-(\d+)/.exec(line.style)?.[1] ?? 0);
+      const bx = marginPt + (depth ? segmentWidthPt("    ".repeat(depth), 11, "Fa") : 0);
+      s += `q 0.8 w 0.4 0.4 0.4 RG ${bx.toFixed(2)} ${(y - 1).toFixed(2)} 10.00 10.00 re S Q\n`;
+      if (isChecked) {
+        const by = y - 1;
+        s += `q 1.2 w 0.1 0.6 0.2 RG ${(bx + 2).toFixed(2)} ${(by + 5).toFixed(2)} m ${(bx + 4.5).toFixed(2)} ${(by + 2.5).toFixed(2)} l ${(bx + 8).toFixed(2)} ${(by + 8).toFixed(2)} l S Q\n`;
+      }
+    }
+
+    if (line.style.startsWith("toc-entry ")) {
+      const parts = line.style.split(" ");
+      const indent = Number(parts[3]) || 0;
+      const leaderStyle = parts[4] || "dots";
+      const targetPageNum = parts[5] || "1";
+      const title = line.segments.map((s) => (s.kind === "text" ? s.text : "")).join("");
+      const rightMarginPt = page.marginRightPt ?? marginPt;
+      const usableRightX = pageWidthPt - rightMarginPt;
+      const leftX = marginPt + indent;
+      const sizePt = line.sizePt || 10;
+      const face = line.segments[0]?.kind === "text" ? line.segments[0].face : undefined;
+
+      const titlePainted = paintTextRun(title, leftX, y, { sizePt, face });
+      s += titlePainted.ops;
+
+      const numW = segmentWidthPt(targetPageNum, sizePt, face);
+      const pagePainted = paintTextRun(targetPageNum, usableRightX - numW, y, { sizePt, face });
+      s += pagePainted.ops;
+
+      if (leaderStyle === "dots") {
+        const dotStart = leftX + titlePainted.width + 6;
+        const dotEnd = usableRightX - numW - 6;
+        if (dotEnd > dotStart) {
+          const dotUnit = ". ";
+          const dotUnitW = segmentWidthPt(dotUnit, sizePt);
+          const count = Math.max(1, Math.floor((dotEnd - dotStart) / dotUnitW));
+          const dots = dotUnit.repeat(count);
+          const dotsPainted = paintTextRun(dots, dotStart, y, { sizePt });
+          s += dotsPainted.ops;
+        }
+      } else if (leaderStyle === "line") {
+        const lineStart = leftX + titlePainted.width + 6;
+        const lineEnd = usableRightX - numW - 6;
+        if (lineEnd > lineStart) {
+          s += `0.5 w 0.4 0.4 0.4 RG\n${lineStart.toFixed(2)} ${(y + 2).toFixed(2)} m ${lineEnd.toFixed(2)} ${(y + 2).toFixed(2)} l S\n0 0 0 RG\n`;
+        }
+      }
+      cursorX = marginPt;
+      continue;
+    }
+
     const segs = line.segments;
     let x = marginPt;
     if (line.align === "center" || line.align === "right") {
@@ -144,7 +229,8 @@ export function pageContentStream(
       for (const seg of segs) {
         w += seg.kind === "text" ? segmentWidthPt(seg.text, seg.sizePt, seg.face) : seg.kind === "math" ? seg.math.widthPt : 0;
       }
-      x = line.align === "center" ? (pageWidthPt - w) / 2 : pageWidthPt - marginPt - w;
+      const rightMarginPt = page.marginRightPt ?? marginPt;
+      x = line.align === "center" ? (pageWidthPt - w) / 2 : pageWidthPt - rightMarginPt - w;
     }
     cursorX = x;
     const firstText = segs.find((seg) => seg.kind === "text" && seg.text.length > 0);
@@ -176,6 +262,7 @@ function paintOpts(seg: TextSegment, fallbackSize: number, whiteFg: boolean) {
     background: seg.background,
     underline: seg.underline,
     strike: seg.strike,
+    risePt: seg.risePt,
   };
 }
 

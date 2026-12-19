@@ -48,6 +48,7 @@ export function paintTextRun(
     background?: string;
     underline?: boolean;
     strike?: boolean;
+    risePt?: number;
   },
 ): { ops: string; width: number } {
   const sizePt = opts.sizePt;
@@ -60,7 +61,8 @@ export function paintTextRun(
   }
   const fg = cssColorToPdfRgb(opts.color);
   if (fg) s += `${fg} rg\n`;
-  s += `BT /${face} ${sizePt} Tf 1 0 0 1 ${x.toFixed(2)} ${y.toFixed(2)} Tm (${pdfEscape(text)}) Tj ET\n`;
+  const ty = y + (opts.risePt ?? 0);
+  s += `BT /${face} ${sizePt} Tf 1 0 0 1 ${x.toFixed(2)} ${ty.toFixed(2)} Tm (${pdfEscape(text)}) Tj ET\n`;
   if (fg) s += `0 0 0 rg\n`;
   const stroke = fg ?? "0 0 0";
   if (opts.underline) {

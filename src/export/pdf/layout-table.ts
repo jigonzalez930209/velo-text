@@ -1,3 +1,4 @@
+import { isAllowedUri } from "../rich-style.js";
 import type { TableNode } from "../../core/model/types.js";
 import type { TextMarks } from "../../core/model/primitives.js";
 import { DENSITY_PT, TABLE_FILLS, cellFill, cellVAlign } from "../../core/model/table-look.js";
@@ -16,14 +17,17 @@ type Inline = {
   children?: Array<{ text?: string; marks?: TextMarks }>;
 };
 
-function textStyle(marks: TextMarks | undefined, defaultSizePt: number, headingBold?: boolean): Omit<TextSegment, "kind" | "text"> {
+export { isAllowedUri };
+
+function textStyle(marks: TextMarks | undefined, defaultSizePt: number, headingBold?: boolean, linkHref?: string): Omit<TextSegment, "kind" | "text"> {
   return {
     sizePt: marks?.fontSizePt && marks.fontSizePt > 0 ? marks.fontSizePt : defaultSizePt,
-    face: pdfFaceForMarks(!!(marks?.bold || marks?.code || headingBold), !!marks?.italic, marks?.fontFamily),
+    face: pdfFaceForMarks(!!(marks?.bold || headingBold), !!marks?.italic, marks?.code ? "mono" : marks?.fontFamily),
     color: cssToHex6(marks?.color) ?? marks?.color,
     background: cssToHex6(marks?.background) ?? marks?.background,
     underline: !!marks?.underline,
     strike: !!marks?.strike,
+    linkHref,
   };
 }
 
@@ -35,11 +39,12 @@ export function inlineToSegments(children: Inline[], sizePt: number, opts?: { he
     if (buf) segs.push({ kind: "text", text: buf, ...style });
     buf = "";
   };
-  const append = (text: string, marks?: TextMarks) => {
-    const next = textStyle(marks, sizePt, opts?.headingBold);
+  const append = (text: string, marks?: TextMarks, linkHref?: string) => {
+    const next = textStyle(marks, sizePt, opts?.headingBold, linkHref);
     if (
       next.sizePt !== style.sizePt || next.face !== style.face || next.color !== style.color
       || next.background !== style.background || next.underline !== style.underline || next.strike !== style.strike
+      || next.linkHref !== style.linkHref
     ) {
       flush();
       style = next;
@@ -54,7 +59,23 @@ export function inlineToSegments(children: Inline[], sizePt: number, opts?: { he
       flush();
       segs.push({ kind: "math", math: parseMath(c.latex ?? "", sizePt, { display: (c as { display?: boolean }).display === true }), sizePt });
     } else if (c.type === "link") {
-      for (const child of c.children ?? []) append(child.text ?? "", child.marks);
+      const href = (c as unknown as { href?: string }).href;
+      const validHref = isAllowedUri(href) ? href : undefined;
+      for (const child of c.children ?? []) {
+        // Unsafe or missing target: plain text, like DOCX and ODT.
+        if (validHref) append(child.text ?? "", { ...child.marks, underline: true, color: child.marks?.color ?? "#2563eb" }, validHref);
+        else append(child.text ?? "", child.marks);
+      }
+    } else if (c.type === "footnote-ref") {
+      flush();
+      const mark = (c as unknown as { customMark?: string }).customMark ?? "1";
+      segs.push({
+        kind: "text",
+        text: mark,
+        sizePt: Math.max(6, Math.round(sizePt * 0.7)),
+        face: pdfFaceForMarks(false, false),
+        risePt: Math.round(sizePt * 0.35 * 10) / 10,
+      });
     }
   }
   flush();

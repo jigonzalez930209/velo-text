@@ -28,4 +28,23 @@ table.repeat = { path: "items", alias: "item", templateRowId: "tmpl" }
 ```
 Handles empty collection (fallback row), limit 1000, header repeat on page split via layout.
 
+## Conditionals
+
+```ts
+{ type: "conditional", id: "c1", expression: "customer.vip && total >= 100",
+  children: [/* when true */], elseChildren: [/* when false (optional) */] }
+```
+
+Inline text can use <code>&#123;&#123;#if expr&#125;&#125;…&#123;&#123;else&#125;&#125;…&#123;&#123;/if&#125;&#125;</code>. Expressions are parsed by a small recursive-descent evaluator (no `eval`, no `Function`): paths, literals, `== != < <= > >=`, `&& || !` and parentheses.
+
+## Loops
+
+```ts
+{ type: "loop", id: "l1", path: "order.items", alias: "item",
+  children: [/* {{item.name}}, {{itemIndex}} (1-based) */],
+  emptyChildren: [/* shown when the array is empty or missing (optional) */] }
+```
+
+The body is copied once per element (ids get a suffix, so they stay unique), limit 1000. Conditionals and loops expand at any depth: inside callouts, columns, table cells, other loops and footnotes. Every export runs the template first, so PDF, DOCX and ODT always see the expanded document. In the editor both blocks are shown framed (`if …`, `for each … in …`) and are not edited as text.
+
 See `src/template/parser/parser.ts`, `resolver/resolver.ts`, `formatter/`.

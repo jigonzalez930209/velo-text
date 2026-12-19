@@ -17,13 +17,52 @@ function cellBackgroundFromEl(tdEl: HTMLElement): string {
   return m?.[1]?.trim() ?? "";
 }
 
-const BLOCK_TAGS = new Set(["P", "H1", "H2", "H3", "H4", "H5", "H6", "BLOCKQUOTE", "UL", "OL", "TABLE", "HR", "FIGURE", "DIV"]);
+const BLOCK_TAGS = new Set(["P", "H1", "H2", "H3", "H4", "H5", "H6", "BLOCKQUOTE", "UL", "OL", "TABLE", "HR", "FIGURE", "DIV", "ASIDE", "NAV"]);
+
+/**
+ * Blocks the editor shows but does not edit as text (contenteditable=false):
+ * parsing their DOM back would lose data, so they are taken from the previous
+ * document by id.
+ */
+const ATOMIC_BLOCKS = new Set(["code-block", "section-break", "table-of-contents", "conditional", "loop"]);
+
+/** Every block of the document being re-parsed, by id (set by domToAst). */
+let previousBlocks: Map<string, BlockNode> | null = null;
+
+function collectBlocks(nodes: unknown, out: Map<string, BlockNode>): void {
+  if (Array.isArray(nodes)) {
+    for (const n of nodes) collectBlocks(n, out);
+    return;
+  }
+  if (!nodes || typeof nodes !== "object") return;
+  const o = nodes as Record<string, unknown>;
+  if (typeof o.type === "string" && typeof o.id === "string" && ATOMIC_BLOCKS.has(o.type)) out.set(o.id, o as unknown as BlockNode);
+  for (const v of Object.values(o)) if (v && typeof v === "object") collectBlocks(v, out);
+}
 
 export function parseBlockEl(el: HTMLElement, idGen: IdGenerator): BlockNode | null {
   const tag = el.tagName.toUpperCase();
   const ntype = el.getAttribute("data-node-type");
   const id = nodeId(el, idGen);
 
+  if (ntype && ATOMIC_BLOCKS.has(ntype)) {
+    const kept = previousBlocks?.get(el.getAttribute("data-node-id") ?? "");
+    return kept ? (JSON.parse(JSON.stringify(kept)) as BlockNode) : null;
+  }
+  if (ntype === "callout" || tag === "ASIDE") {
+    const titleEl = el.querySelector(":scope > [data-callout-title]");
+    const title = titleEl?.textContent?.trim() ?? "";
+    const children: BlockNode[] = [];
+    for (const child of Array.from(el.children)) {
+      if (child === titleEl) continue;
+      const b = parseBlockEl(child as HTMLElement, idGen);
+      if (b) children.push(b);
+    }
+    if (!children.length) children.push({ type: "paragraph", id: `${id}_p`, children: [{ type: "text", id: `${id}_t0`, text: "" }] });
+    const variantRaw = el.getAttribute("data-variant") ?? "info";
+    const variant = (["info", "tip", "warning", "danger", "note"] as const).find((v) => v === variantRaw) ?? "info";
+    return { type: "callout", id, variant, ...(title ? { title } : {}), children };
+  }
   if (ntype === "page-break") return { type: "page-break", id };
   if (ntype === "equation-block") return { type: "equation-block", id, latex: el.getAttribute("data-latex") ?? "" };
   if (ntype === "columns") {
@@ -89,10 +128,16 @@ export function parseBlockEl(el: HTMLElement, idGen: IdGenerator): BlockNode | n
       const contentEl = liEl.cloneNode(true) as HTMLElement;
       if (nested) (nested as HTMLElement).remove();
       const liId = nodeId(liEl, idGen);
+      // Task items: the checkbox carries the state, not the text.
+      const box = liEl.querySelector(":scope > input.pde-task-checkbox") as HTMLInputElement | null;
+      contentEl.querySelector(":scope > input.pde-task-checkbox")?.remove();
+      const content = parseInlines(contentEl, idGen, {}, liId);
+      if (box && content[0]?.type === "text") content[0] = { ...content[0], text: content[0].text.replace(/^\s/, "") };
       items.push({
         id: liId,
-        content: parseInlines(contentEl, idGen, {}, liId),
+        content,
         ...(nested ? { nested: parseBlockEl(nested, idGen) as never } : {}),
+        ...(box ? { checked: box.checked } : {}),
       });
     }
     return { type: "list", id, kind, items } as BlockNode;
@@ -229,12 +274,19 @@ const UI_OVERLAY_CLASSES = ["pde-block-handle", "pde-block-menu", "pde-image-res
 export function domToAst(container: HTMLElement, prev: PortableDocument, idGen: IdGenerator): PortableDocument {
   const doc: PortableDocument = JSON.parse(JSON.stringify(prev));
   doc.root.children = [];
-  for (const el of Array.from(container.children)) {
-    const el2 = el as HTMLElement;
-    // Skip transient UI overlays (block handles, menus, resize handles)
-    if (UI_OVERLAY_CLASSES.some((c) => el2.classList.contains(c))) continue;
-    const block = parseBlockEl(el2, idGen);
-    if (block) doc.root.children.push(block);
+  const before = previousBlocks;
+  previousBlocks = new Map();
+  collectBlocks(prev.root.children, previousBlocks);
+  try {
+    for (const el of Array.from(container.children)) {
+      const el2 = el as HTMLElement;
+      // Skip transient UI overlays (block handles, menus, resize handles)
+      if (UI_OVERLAY_CLASSES.some((c) => el2.classList.contains(c))) continue;
+      const block = parseBlockEl(el2, idGen);
+      if (block) doc.root.children.push(block);
+    }
+  } finally {
+    previousBlocks = before;
   }
   return doc;
 }

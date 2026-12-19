@@ -7,6 +7,9 @@ import type { PortableDocument, BlockNode, InlineNode } from "../../core/model/t
 import { isTableLookFill, resolvedLook, tableClassName } from "../../core/model/table-look.js";
 import { snapOfficeHex } from "../../core/model/office-colors.js";
 import { latexToHtml } from "../../core/equation/index.js";
+import { highlightCodeToHtml } from "../../core/code-highlight/index.js";
+import { footnoteMarks } from "../../core/model/footnotes.js";
+import { isAllowedUri } from "../../core/safe-url.js";
 
 export interface RenderOptions {
   theme?: string;
@@ -14,8 +17,21 @@ export interface RenderOptions {
   resolveAssetUrl?: (assetId: string) => string | undefined;
 }
 
+/** What a block needs from the rest of the document (set for the duration of one render). */
+interface RenderContext {
+  doc: PortableDocument;
+  footnoteMarks: Map<string, string>;
+}
+let context: RenderContext | null = null;
+
 export function renderBlocksToHtml(doc: PortableDocument, resolveAssetUrl?: RenderOptions["resolveAssetUrl"]): string {
-  return doc.root.children.map((b) => renderBlock(b, resolveAssetUrl)).join("");
+  const previous = context;
+  context = { doc, footnoteMarks: footnoteMarks(doc) };
+  try {
+    return doc.root.children.map((b) => renderBlock(b, resolveAssetUrl)).join("");
+  } finally {
+    context = previous;
+  }
 }
 
 export function renderDocumentToHtml(doc: PortableDocument, opts: RenderOptions = {}): string {
@@ -35,7 +51,13 @@ function renderBlock(block: BlockNode, resolve?: RenderOptions["resolveAssetUrl"
     case "list": {
       const tag = block.kind === "ordered" ? "ol" : "ul";
       const items = block.items
-        .map((it) => `<li data-node-id="${it.id}">${it.content.map((n) => renderInline(n, resolve)).join("")}${it.nested ? renderBlock(it.nested, resolve) : ""}</li>`)
+        .map((it) => {
+          const checkHtml = it.checked !== undefined
+            ? `<input type="checkbox" class="pde-task-checkbox" data-task-item-id="${it.id}"${it.checked ? " checked" : ""}> `
+            : "";
+          const cls = it.checked !== undefined ? ` class="pde-task-item"` : "";
+          return `<li data-node-id="${it.id}"${cls}>${checkHtml}${it.content.map((n) => renderInline(n, resolve)).join("")}${it.nested ? renderBlock(it.nested, resolve) : ""}</li>`;
+        })
         .join("");
       return `<${tag} data-node-id="${id}" data-node-type="list">${items}</${tag}>`;
     }
@@ -107,6 +129,45 @@ function renderBlock(block: BlockNode, resolve?: RenderOptions["resolveAssetUrl"
       const inner = latexToHtml((block as unknown as { latex: string }).latex ?? "", { display: true });
       return `<div data-node-id="${id}" data-node-type="equation-block" contenteditable="false" class="pde-equation pde-equation--block" role="math" aria-label="${latex}" data-latex="${latex}">${inner}</div>`;
     }
+    case "code-block": {
+      const codeHtml = highlightCodeToHtml(
+        block.code ?? "",
+        block.language ?? "plain",
+        block.showLineNumbers !== false,
+        block.lineStart ?? 1
+      );
+      return `<div data-node-id="${id}" data-node-type="code-block" class="pde-code-block" contenteditable="false" data-language="${escapeAttr(block.language ?? "plain")}">${codeHtml}</div>`;
+    }
+    case "callout": {
+      const variant = (["info", "tip", "warning", "danger", "note"] as const).find((v) => v === block.variant) ?? "info";
+      const titleHtml = block.title
+        ? `<div class="pde-callout-title" data-callout-title="true"><strong>${escapeHtml(block.title)}</strong></div>`
+        : "";
+      const childrenHtml = (block.children ?? []).map((b) => renderBlock(b, resolve)).join("");
+      return `<aside data-node-id="${id}" data-node-type="callout" class="pde-callout pde-callout--${variant}" data-variant="${variant}">${titleHtml}${childrenHtml}</aside>`;
+    }
+    case "conditional": {
+      const childrenHtml = (block.children ?? []).map((b) => renderBlock(b, resolve)).join("");
+      return `<div data-node-id="${id}" data-node-type="conditional" class="pde-conditional" contenteditable="false" data-expression="${escapeAttr(block.expression ?? "")}">${childrenHtml}</div>`;
+    }
+    case "section-break": {
+      const s = block.settings ?? {};
+      const parts = [s.orientation === "landscape" ? "Landscape" : s.orientation === "portrait" ? "Portrait" : "", s.restartPageNumbering || s.startPageNumber !== undefined ? `page ${s.startPageNumber ?? 1}` : ""].filter(Boolean);
+      return `<div data-node-id="${id}" data-node-type="section-break" class="pde-section-break" contenteditable="false" data-orientation="${escapeAttr(s.orientation ?? "")}"><span>Section break${parts.length ? ` · ${escapeHtml(parts.join(" · "))}` : ""}</span></div>`;
+    }
+    case "table-of-contents": {
+      const depth = block.maxDepth ?? 3;
+      const headings = (context?.doc.root.children ?? []).filter((c) => c.type === "heading" && c.level <= depth) as Array<Extract<BlockNode, { type: "heading" }>>;
+      const items = headings
+        .map((h) => `<li class="pde-toc-entry pde-toc-entry--${h.level}"><a href="#" data-toc-target="${escapeAttr(h.id)}">${escapeHtml(plainInlineText(h.children ?? []))}</a></li>`)
+        .join("");
+      return `<nav data-node-id="${id}" data-node-type="table-of-contents" class="pde-toc pde-toc--${escapeAttr(block.leaderStyle ?? "dots")}" contenteditable="false"><ol>${items || '<li class="pde-toc-empty">No headings yet</li>'}</ol></nav>`;
+    }
+    case "loop": {
+      // The template body, shown once; renderTemplate repeats it per item.
+      const childrenHtml = (block.children ?? []).map((b) => renderBlock(b, resolve)).join("");
+      return `<div data-node-id="${id}" data-node-type="loop" class="pde-loop" contenteditable="false" data-path="${escapeAttr(block.path ?? "")}" data-alias="${escapeAttr(block.alias ?? "")}">${childrenHtml}</div>`;
+    }
     default:
       return `<div data-node-id="${id}">[${(block as { type: string }).type}]</div>`;
   }
@@ -133,8 +194,17 @@ function renderInline(inline: InlineNode, resolve?: RenderOptions["resolveAssetU
     }
     case "variable":
       return `<span data-node-id="${inline.id}" data-node-type="variable" contenteditable="false" class="pde-variable" role="button" tabindex="0" data-path="${escapeAttr((inline as unknown as { path: string }).path)}" data-source="${escapeAttr(inline.source)}"${(inline as { format?: string }).format ? ` data-format="${escapeAttr((inline as { format: string }).format)}"` : ""}${(inline as { fallback?: string }).fallback ? ` data-fallback="${escapeAttr((inline as { fallback: string }).fallback)}"` : ""} aria-label="Variable ${escapeAttr((inline as unknown as { path: string }).path)}">${escapeHtml(inline.source)}</span>`;
-    case "link":
-      return `<a data-node-id="${inline.id}" href="${escapeAttr(inline.href)}" data-node-type="link">${inline.children.map((n) => renderInline(n, resolve)).join("")}</a>`;
+    case "link": {
+      // Unsafe targets (javascript:, data:…) keep the text but get no href.
+      const href = isAllowedUri(inline.href) ? ` href="${escapeAttr(inline.href)}"` : "";
+      return `<a data-node-id="${inline.id}"${href} data-href="${escapeAttr(inline.href ?? "")}" data-node-type="link">${inline.children.map((n) => renderInline(n, resolve)).join("")}</a>`;
+    }
+    case "footnote-ref": {
+      const fid = (inline as unknown as { footnoteId: string }).footnoteId;
+      const mark = context?.footnoteMarks.get(fid) ?? (inline as unknown as { customMark?: string }).customMark ?? "?";
+      const custom = (inline as unknown as { customMark?: string }).customMark;
+      return `<sup data-node-id="${inline.id}" data-node-type="footnote-ref" contenteditable="false" class="pde-footnote-ref" data-footnote-id="${escapeAttr(fid)}"${custom ? ` data-custom-mark="${escapeAttr(custom)}"` : ""}>${escapeHtml(mark)}</sup>`;
+    }
     case "inline-image":
       return `<img data-node-id="${inline.id}" data-asset-id="${inline.assetId}" class="pde-inline-image" alt=""${assetSrc(inline.assetId, resolve)} />`;
     case "hard-break":
@@ -176,4 +246,10 @@ function escapeHtml(s: string): string {
 }
 function escapeAttr(s: string): string {
   return escapeHtml(s);
+}
+
+function plainInlineText(nodes: InlineNode[]): string {
+  return nodes
+    .map((n) => (n.type === "text" ? n.text : n.type === "variable" ? n.source : n.type === "link" ? plainInlineText(n.children as InlineNode[]) : ""))
+    .join("");
 }

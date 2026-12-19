@@ -45,6 +45,25 @@ CI compares a raster of page 1 (`pdftoppm`, `pnpm run test:pdf-pages`) against `
 | ODT | `application/vnd.oasis.opendocument.text` |
 | DOCX | `application/vnd.openxmlformats-officedocument.wordprocessingml.document` |
 
+### Same document, three formats
+
+Every block is written natively in each format, with one shared presentation (`export/rich-style.ts`) and one numbering (`export/layout/document-outline.ts`):
+
+| Block | PDF | DOCX | ODT |
+| --- | --- | --- | --- |
+| Headers / footers | drawn per page | `header*.xml` / `footer*.xml`, `PAGE` / `NUMPAGES` fields | master page zones, `text:page-number` / `text:page-count` |
+| Section break | new page size / orientation | `w:sectPr` per section | page layout + master page per section |
+| Table of contents | links + outline | `TOC` field, pre-filled | `text:table-of-content`, pre-filled |
+| Footnotes | bottom of the page | `footnotes.xml` | `text:note` |
+| Lists / tasks | counted, nested | `numbering.xml` (each list restarts) | list styles |
+| Code block | mono, coloured | one coloured paragraph per line | coloured spans |
+| Callout | tinted band | shaded one-cell table | shaded table cell |
+| Link | URI annotation | external relationship | `text:a` |
+
+TOC page numbers in DOCX/ODT come from the PDF pagination; Word and LibreOffice can refresh them. Links other than `http:`, `https:` and `mailto:` are written as plain text everywhere.
+
+LibreOffice inserts a hidden blank page when a section restarts at an odd page number on an even physical page, so its page-count field can read one more than the pages it prints. Word and WordCraft count correctly.
+
 ## ZIP
 
 Internal `ZipWriter`: CRC-32, local headers, central directory, EOCD. STORE required; DEFLATE optional (`deflate.ts`).

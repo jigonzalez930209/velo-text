@@ -29,7 +29,8 @@
             "bottom": { "type": "integer", "minimum": 0 },
             "left": { "type": "integer", "minimum": 0 }
           }
-        }
+        },
+        "headerFooter": { "$ref": "#/definitions/headerFooterConfig" }
       }
     },
     "root": {
@@ -44,6 +45,17 @@
     "assets": {
       "type": "object",
       "additionalProperties": { "$ref": "#/definitions/assetRef" }
+    },
+    "footnotes": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["id", "blocks"],
+        "properties": {
+          "id": { "type": "string" },
+          "blocks": { "type": "array", "items": { "$ref": "#/definitions/blockNode" } }
+        }
+      }
     }
   },
   "definitions": {
@@ -68,7 +80,8 @@
         { "$ref": "#/definitions/linkNode" },
         { "$ref": "#/definitions/inlineImageNode" },
         { "$ref": "#/definitions/hardBreakNode" },
-        { "$ref": "#/definitions/inlineEquationNode" }
+        { "$ref": "#/definitions/inlineEquationNode" },
+        { "$ref": "#/definitions/footnoteRefInlineNode" }
       ]
     },
     "textNode": {
@@ -132,12 +145,24 @@
         "display": { "type": "boolean" }
       }
     },
+    "footnoteRefInlineNode": {
+      "type": "object",
+      "required": ["type", "id", "footnoteId"],
+      "properties": {
+        "type": { "const": "footnote-ref" },
+        "id": { "type": "string" },
+        "footnoteId": { "type": "string" },
+        "customMark": { "type": "string" }
+      }
+    },
     "blockNode": {
       "oneOf": [
         { "$ref": "#/definitions/paragraphNode" }, { "$ref": "#/definitions/headingNode" }, { "$ref": "#/definitions/quoteNode" },
         { "$ref": "#/definitions/listNode" }, { "$ref": "#/definitions/tableNode" }, { "$ref": "#/definitions/imageBlockNode" },
         { "$ref": "#/definitions/pageBreakNode" }, { "$ref": "#/definitions/horizontalRuleNode" }, { "$ref": "#/definitions/equationBlockNode" },
-        { "$ref": "#/definitions/columnsNode" }
+        { "$ref": "#/definitions/columnsNode" }, { "$ref": "#/definitions/sectionBreakBlockNode" }, { "$ref": "#/definitions/tableOfContentsBlockNode" },
+        { "$ref": "#/definitions/codeBlockNode" }, { "$ref": "#/definitions/calloutBlockNode" },
+        { "$ref": "#/definitions/conditionalBlockNode" }, { "$ref": "#/definitions/loopBlockNode" }
       ]
     },
     "paragraphNode": {
@@ -184,7 +209,8 @@
       "required": ["id", "content"],
       "properties": {
         "id": { "type": "string" },
-        "content": { "type": "array", "items": { "$ref": "#/definitions/inlineNode" } }
+        "content": { "type": "array", "items": { "$ref": "#/definitions/inlineNode" } },
+        "checked": { "type": "boolean" }
       }
     },
     "tableNode": {
@@ -233,6 +259,43 @@
       "required": ["type", "id", "columns"],
       "properties": { "type": { "const": "columns" }, "id": { "type": "string" }, "columns": { "type": "array" }, "gapUm": { "type": "integer" } }
     },
+    "sectionBreakBlockNode": {
+      "type": "object",
+      "required": ["type", "id"],
+      "properties": {
+        "type": { "const": "section-break" },
+        "id": { "type": "string" },
+        "settings": {
+          "type": "object",
+          "properties": {
+            "orientation": { "enum": ["portrait", "landscape"] },
+            "widthUm": { "type": "integer", "minimum": 1 },
+            "heightUm": { "type": "integer", "minimum": 1 },
+            "marginsUm": {
+              "type": "object",
+              "properties": {
+                "top": { "type": "integer", "minimum": 0 },
+                "right": { "type": "integer", "minimum": 0 },
+                "bottom": { "type": "integer", "minimum": 0 },
+                "left": { "type": "integer", "minimum": 0 }
+              }
+            },
+            "restartPageNumbering": { "type": "boolean" },
+            "startPageNumber": { "type": "integer", "minimum": 1 }
+          }
+        }
+      }
+    },
+    "tableOfContentsBlockNode": {
+      "type": "object",
+      "required": ["type", "id"],
+      "properties": {
+        "type": { "const": "table-of-contents" },
+        "id": { "type": "string" },
+        "maxDepth": { "type": "integer", "minimum": 1, "maximum": 6 },
+        "leaderStyle": { "enum": ["dots", "line", "none"] }
+      }
+    },
     "assetRef": {
       "type": "object",
       "required": ["id", "kind", "mediaType", "storageKey", "sha256", "byteLength", "alt"],
@@ -244,6 +307,77 @@
         "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
         "byteLength": { "type": "integer", "minimum": 0 },
         "alt": { "type": "string" }
+      }
+    },
+    "headerFooterZone": {
+      "type": "object",
+      "properties": {
+        "left": { "type": "array", "items": { "$ref": "#/definitions/inlineNode" } },
+        "center": { "type": "array", "items": { "$ref": "#/definitions/inlineNode" } },
+        "right": { "type": "array", "items": { "$ref": "#/definitions/inlineNode" } }
+      }
+    },
+    "headerFooterConfig": {
+      "type": "object",
+      "properties": {
+        "header": { "$ref": "#/definitions/headerFooterZone" },
+        "footer": { "$ref": "#/definitions/headerFooterZone" },
+        "firstPageDifferent": { "type": "boolean" },
+        "firstPageHeader": { "$ref": "#/definitions/headerFooterZone" },
+        "firstPageFooter": { "$ref": "#/definitions/headerFooterZone" },
+        "oddEvenDifferent": { "type": "boolean" },
+        "evenPageHeader": { "$ref": "#/definitions/headerFooterZone" },
+        "evenPageFooter": { "$ref": "#/definitions/headerFooterZone" },
+        "headerDistanceUm": { "type": "integer", "minimum": 0 },
+        "footerDistanceUm": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "codeBlockNode": {
+      "type": "object",
+      "required": ["type", "id", "code", "language"],
+      "properties": {
+        "type": { "const": "code-block" },
+        "id": { "type": "string" },
+        "code": { "type": "string" },
+        "language": {
+          "enum": ["typescript", "javascript", "html", "css", "json", "sql", "python", "bash", "plain"]
+        },
+        "showLineNumbers": { "type": "boolean" },
+        "lineStart": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "calloutBlockNode": {
+      "type": "object",
+      "required": ["type", "id", "variant", "children"],
+      "properties": {
+        "type": { "const": "callout" },
+        "id": { "type": "string" },
+        "variant": { "enum": ["info", "tip", "warning", "danger", "note"] },
+        "title": { "type": "string" },
+        "children": { "type": "array", "items": { "$ref": "#/definitions/blockNode" } }
+      }
+    },
+    "conditionalBlockNode": {
+      "type": "object",
+      "required": ["type", "id", "expression", "children"],
+      "properties": {
+        "type": { "const": "conditional" },
+        "id": { "type": "string" },
+        "expression": { "type": "string" },
+        "children": { "type": "array", "items": { "$ref": "#/definitions/blockNode" } },
+        "elseChildren": { "type": "array", "items": { "$ref": "#/definitions/blockNode" } }
+      }
+    },
+    "loopBlockNode": {
+      "type": "object",
+      "required": ["type", "id", "path", "alias", "children"],
+      "properties": {
+        "type": { "const": "loop" },
+        "id": { "type": "string" },
+        "path": { "type": "string" },
+        "alias": { "type": "string" },
+        "children": { "type": "array", "items": { "$ref": "#/definitions/blockNode" } },
+        "emptyChildren": { "type": "array", "items": { "$ref": "#/definitions/blockNode" } }
       }
     }
   }

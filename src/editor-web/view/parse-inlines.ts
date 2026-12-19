@@ -65,8 +65,13 @@ export function parseInlines(root: HTMLElement, idGen: IdGenerator, marks: TextM
       });
     } else if (ntype === "equation") {
       out.push({ type: "equation", id: nodeId(el, idGen), latex: el.getAttribute("data-latex") ?? "", ...(el.classList.contains("pde-equation--block") ? { display: true as const } : {}) });
+    } else if (ntype === "footnote-ref") {
+      const customMark = el.getAttribute("data-custom-mark");
+      out.push({ type: "footnote-ref", id: nodeId(el, idGen), footnoteId: el.getAttribute("data-footnote-id") ?? "", ...(customMark ? { customMark } : {}) });
     } else if (ntype === "link" || tag === "A") {
-      out.push({ type: "link", id: nodeId(el, idGen), href: el.getAttribute("href") ?? "#", children: parseInlines(el, idGen, m, baseId) as never });
+      // data-href keeps targets the view would not put in href (unsafe ones).
+      const href = el.getAttribute("data-href") || el.getAttribute("href") || "#";
+      out.push({ type: "link", id: nodeId(el, idGen), href, children: parseInlines(el, idGen, m, baseId) as never });
     } else if (tag === "IMG") {
       out.push({ type: "inline-image", id: nodeId(el, idGen), assetId: el.getAttribute("data-asset-id") ?? "" });
     } else if (tag === "BR") {

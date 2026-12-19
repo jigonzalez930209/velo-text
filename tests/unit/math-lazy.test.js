@@ -83,7 +83,8 @@ test("odt: formula follows the size of the text before it", async () => {
   await new OdtWriter({ clock }).write(d, {}, { write(c) { chunks.push(c); }, close() {} });
   const xml = new TextDecoder().decode(chunks[0]);
   assert(xml.includes('style:name="T_size_24"') && xml.includes('fo:font-size="24pt"'), "text size kept");
-  assert(xml.includes('<text:span text:style-name="T_size_24">Big </text:span>'));
+  // Trailing space kept as <text:s/> (ODF drops plain leading/trailing spaces).
+  assert(xml.includes('<text:span text:style-name="T_size_24">Big<text:s/></text:span>'));
   assert(xml.includes('<mstyle mathsize="24pt">'), "24pt formula");
   assert.equal(xml.split("<mstyle mathsize=").length, 2, "default-size formula has no mstyle");
   assert(!/draw:frame[^>]*svg:width/.test(xml), "LibreOffice sizes formula frames itself");

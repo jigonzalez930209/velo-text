@@ -1,4 +1,4 @@
-import type { AssetId, JsonValue, NodeId } from "./primitives.js";
+import type { AssetId, JsonValue, NodeId, PageMarginsUm } from "./primitives.js";
 import type { InlineNode } from "./inline.js";
 
 export interface ParagraphNode {
@@ -27,7 +27,10 @@ export interface ListItemNode {
   id: NodeId;
   content: InlineNode[];
   nested?: ListNode;
+  checked?: boolean;
 }
+
+export type ListItem = ListItemNode;
 
 export interface ListNode {
   type: "list";
@@ -132,6 +135,87 @@ export interface ColumnsNode {
   gapUm?: number;
 }
 
+export type PageOrientation = "portrait" | "landscape";
+
+export interface SectionSettings {
+  orientation?: PageOrientation;
+  widthUm?: number;
+  heightUm?: number;
+  marginsUm?: PageMarginsUm;
+  restartPageNumbering?: boolean;
+  startPageNumber?: number;
+}
+
+export interface SectionBreakBlockNode {
+  type: "section-break";
+  id: NodeId;
+  settings?: SectionSettings;
+}
+
+export interface TableOfContentsBlockNode {
+  type: "table-of-contents";
+  id: NodeId;
+  maxDepth?: 1 | 2 | 3 | 4 | 5 | 6;
+  leaderStyle?: "dots" | "line" | "none";
+}
+
+export type TableOfContentsBlock = TableOfContentsBlockNode;
+
+export type SupportedCodeLanguage =
+  | "typescript"
+  | "javascript"
+  | "html"
+  | "css"
+  | "json"
+  | "sql"
+  | "python"
+  | "bash"
+  | "plain";
+
+export interface CodeBlockNode {
+  type: "code-block";
+  id: NodeId;
+  code: string;
+  language: SupportedCodeLanguage;
+  showLineNumbers?: boolean;
+  lineStart?: number;
+}
+
+export type CodeBlock = CodeBlockNode;
+
+export type CalloutVariant = "info" | "tip" | "warning" | "danger" | "note";
+
+export interface CalloutBlockNode {
+  type: "callout";
+  id: NodeId;
+  variant: CalloutVariant;
+  title?: string;
+  children: BlockNode[];
+}
+
+export type CalloutBlock = CalloutBlockNode;
+
+export interface ConditionalBlockNode {
+  type: "conditional";
+  id: NodeId;
+  expression: string;
+  children: BlockNode[];
+  elseChildren?: BlockNode[];
+}
+
+export type ConditionalBlock = ConditionalBlockNode;
+
+export interface LoopBlockNode {
+  type: "loop";
+  id: NodeId;
+  path: string;
+  alias: string;
+  children: BlockNode[];
+  emptyChildren?: BlockNode[];
+}
+
+export type LoopBlock = LoopBlockNode;
+
 export type BlockNode =
   | ParagraphNode
   | HeadingNode
@@ -142,7 +226,13 @@ export type BlockNode =
   | PageBreakNode
   | HorizontalRuleNode
   | EquationBlockNode
-  | ColumnsNode;
+  | ColumnsNode
+  | SectionBreakBlockNode
+  | TableOfContentsBlockNode
+  | CodeBlockNode
+  | CalloutBlockNode
+  | ConditionalBlockNode
+  | LoopBlockNode;
 
 export interface RootNode {
   type: "root";
