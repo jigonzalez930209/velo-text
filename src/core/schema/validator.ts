@@ -162,17 +162,39 @@ export function validateDocument(doc: PortableDocument, opts: ValidateOptions = 
       if (!Array.isArray(node.columns)) err(`${path}/columns`, "type", "columns must be array");
       if (!Array.isArray(node.rows)) err(`${path}/rows`, "type", "rows must be array");
       const colCount = node.columns?.length ?? 0;
+      // Rows only list the cells that start in them: slots covered by a rowSpan
+      // from above count towards the row width.
+      const carry: number[] = new Array(colCount).fill(0);
       node.rows?.forEach((row, ri) => {
         checkId(row.id, `${path}/rows/${ri}/id`);
         if (!Array.isArray(row.cells)) err(`${path}/rows/${ri}/cells`, "type", "cells must be array");
         else {
-          let spanSum = 0;
+          let spanSum = carry.filter((n) => n > 0).length;
+          const next = carry.map((n) => Math.max(0, n - 1));
+          let col = 0;
           row.cells.forEach((cell, ci) => {
             checkId(cell.id, `${path}/rows/${ri}/cells/${ci}/id`);
-            spanSum += cell.colSpan ?? 1;
+            while (col < colCount && carry[col]! > 0) col++;
+            const cs = cell.colSpan ?? 1;
+            const rs = cell.rowSpan ?? 1;
+            spanSum += cs;
+            if (rs > 1 && ri + rs > (node.rows?.length ?? 0)) err(`${path}/rows/${ri}/cells/${ci}`, "table-span", `rowSpan ${rs} exceeds table rows`);
+            for (let k = 0; k < cs; k++) {
+              if (col + k >= colCount) {
+                err(`${path}/rows/${ri}/cells/${ci}`, "table-span", `colSpan ${cs} exceeds table columns`);
+                break;
+              }
+              if (carry[col + k]! > 0) {
+                err(`${path}/rows/${ri}/cells/${ci}`, "table-span", `colSpan ${cs} overlaps rowSpan at column ${col + k}`);
+                break;
+              }
+              next[col + k] = Math.max(next[col + k]!, rs - 1);
+            }
+            col += cs;
             if (Array.isArray(cell.blocks)) cell.blocks.forEach((b, bi) => validateBlock(b, `${path}/rows/${ri}/cells/${ci}/blocks/${bi}`));
           });
           if (spanSum !== colCount && colCount > 0) err(`${path}/rows/${ri}`, "table-span", `row span ${spanSum} != columns ${colCount}`);
+          for (let k = 0; k < colCount; k++) carry[k] = next[k]!;
         }
       });
       if (node.repeat) {

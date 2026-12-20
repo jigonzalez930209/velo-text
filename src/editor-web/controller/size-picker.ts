@@ -68,17 +68,22 @@ export function openSizePicker(anchor: HTMLElement, opts: SizePickerOpts): () =>
   paint(1, 1);
   doc.body.appendChild(pop);
   placeOverlay(anchor, pop);
+  const close = (): void => {
+    pop.remove();
+    doc.removeEventListener("mousedown", onDoc, true);
+    doc.removeEventListener("keydown", onKey);
+  };
   const onDoc = (ev: Event): void => {
     const t = ev.target as Node | null;
     if (pop.contains(t) || anchor.contains(t)) return;
-    pop.remove();
-    doc.removeEventListener("mousedown", onDoc, true);
+    close();
+  };
+  const onKey = (ev: KeyboardEvent): void => {
+    if (ev.key === "Escape") { ev.preventDefault(); close(); }
   };
   doc.addEventListener("mousedown", onDoc, true);
-  return () => {
-    pop.remove();
-    doc.removeEventListener("mousedown", onDoc, true);
-  };
+  doc.addEventListener("keydown", onKey);
+  return close;
 }
 
 export interface MosaicPickerOpts {
@@ -165,17 +170,22 @@ export function openMosaicPicker(anchor: HTMLElement, opts: MosaicPickerOpts): (
   pop.appendChild(insert);
   doc.body.appendChild(pop);
   placeOverlay(anchor, pop);
+  const close = (): void => {
+    pop.remove();
+    doc.removeEventListener("mousedown", onDoc, true);
+    doc.removeEventListener("keydown", onKey);
+  };
   const onDoc = (ev: Event): void => {
     const t = ev.target as Node | null;
     if (pop.contains(t) || anchor.contains(t)) return;
-    pop.remove();
-    doc.removeEventListener("mousedown", onDoc, true);
+    close();
+  };
+  const onKey = (ev: KeyboardEvent): void => {
+    if (ev.key === "Escape") { ev.preventDefault(); close(); }
   };
   doc.addEventListener("mousedown", onDoc, true);
-  return () => {
-    pop.remove();
-    doc.removeEventListener("mousedown", onDoc, true);
-  };
+  doc.addEventListener("keydown", onKey);
+  return close;
 }
 
 export function closeSizePickers(doc: Document): void {

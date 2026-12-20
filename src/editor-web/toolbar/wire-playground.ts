@@ -112,11 +112,15 @@ export function wireToolbar(editor: Editor, toolbar: HTMLElement, helpers: {
     { label: "Title (H1)", icon: "heading1", run: () => editor.commands.setHeading(1) },
     { label: "Subtitle (H2)", icon: "heading2", run: () => editor.commands.setHeading(2) },
     { label: "Heading 3", icon: "heading3", run: () => editor.commands.setHeading(3) },
+    { label: "Heading 4", icon: "heading3", run: () => editor.commands.setHeading(4) },
+    { label: "Heading 5", icon: "heading3", run: () => editor.commands.setHeading(5) },
+    { label: "Heading 6", icon: "heading3", run: () => editor.commands.setHeading(6) },
     { label: "Quote", icon: "quote", run: () => editor.commands.toggleQuote() },
   ]);
   addDrop(blocks, "listUnordered", "Lists", [
     { label: "Bullet list", icon: "listUnordered", run: () => editor.commands.toggleList("unordered") },
     { label: "Numbered list", icon: "listOrdered", run: () => editor.commands.toggleList("ordered") },
+    { label: "Task list", icon: "listOrdered", run: () => editor.commands.insertBlock("taskList") },
   ]);
 
   const align = group();
@@ -132,6 +136,17 @@ export function wireToolbar(editor: Editor, toolbar: HTMLElement, helpers: {
   addBtn(insert, "columns3", "Insert columns", (btn) => openColumnsMenu(editor, btn));
   addBtn(insert, "imagePlus", "Insert image", () => helpers.insertImage());
   addBtn(insert, "split", "Page break", () => editor.commands.insertBlock("pageBreak"));
+  addDrop(insert, "plus", "More blocks", [
+    { label: "Code block", icon: "code", run: () => editor.commands.insertBlock("codeBlock") },
+    { label: "Callout", icon: "fileText", run: () => editor.commands.insertBlock("callout") },
+    { label: "Table of contents", icon: "fileText", run: () => editor.commands.insertBlock("tableOfContents") },
+    { label: "Section break", icon: "split", run: () => editor.commands.insertBlock("sectionBreak") },
+    { label: "Footnote", icon: "plus", run: () => editor.commands.insertFootnote() },
+    { label: "Conditional (#if)", icon: "sliders", run: () => editor.commands.insertBlock("conditional") },
+    { label: "Loop (#each)", icon: "sliders", run: () => editor.commands.insertBlock("loop") },
+    { label: "Horizontal rule", icon: "minus", run: () => editor.commands.insertBlock("horizontalRule") },
+    { label: "Header & Footer", icon: "fileText", run: () => editor.openHeaderFooterDialog() },
+  ]);
 
   const view = group();
   const root = helpers.root;
@@ -172,24 +187,26 @@ export function wireToolbar(editor: Editor, toolbar: HTMLElement, helpers: {
     row.onclick = (ev) => {
       ev.stopPropagation();
       stashTypeSel();
-      const existing = typeMenu.querySelector(".pde-color-palette");
+      const existing = typeMenu.querySelector(".pde-color-palette") as HTMLElement | null;
       if (existing) {
+        const same = existing.dataset.paletteKind === id;
         existing.remove();
-        return;
+        if (same) return;
       }
       const pal = mountOfficePalette(document, {
         onPick: (hex) => {
-          chip.style.background = hex;
+          chip.style.background = hex || (id === "bg-color" ? "transparent" : "#000");
           pal.remove();
           on(hex);
         },
       });
+      pal.dataset.paletteKind = id;
       typeMenu.appendChild(pal);
     };
     typeMenu.appendChild(row);
   };
-  colorRow("color", "Text color", "fg-color", (v) => editor.commands.setColor(v));
-  colorRow("background", "Text highlight", "bg-color", (v) => editor.commands.setHighlight(v));
+  colorRow("color", "Text color", "fg-color", (v) => editor.commands.setColor(v, pendingTypeSel));
+  colorRow("background", "Text highlight", "bg-color", (v) => editor.commands.setHighlight(v, pendingTypeSel));
   const fontRow = document.createElement("label");
   fontRow.className = "pg-tb-row";
   fontRow.innerHTML = `${getIconSvg("fileText", { size: 16 })}<span>Font</span>`;
@@ -205,7 +222,8 @@ export function wireToolbar(editor: Editor, toolbar: HTMLElement, helpers: {
   sizeRow.innerHTML = `${getIconSvg("sliders", { size: 16 })}<span>Size</span>`;
   const size = document.createElement("select");
   size.id = "font-size";
-  size.innerHTML = `<option value="11">11</option><option value="12" selected>12</option><option value="14">14</option><option value="18">18</option>`;
+  size.innerHTML = [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48]
+    .map((pt) => `<option value="${pt}"${pt === 12 ? " selected" : ""}>${pt}</option>`).join("");
   stashOnPointerDown(size, stashTypeSel);
   size.onchange = () => editor.commands.setFontSizePt(Number(size.value), pendingTypeSel);
   sizeRow.appendChild(size);
@@ -224,7 +242,7 @@ export function wireToolbar(editor: Editor, toolbar: HTMLElement, helpers: {
     setPressed(toolbar.querySelector('button[aria-label="Bold"]'), cmd("bold"));
     setPressed(toolbar.querySelector('button[aria-label="Italic"]'), cmd("italic"));
     setPressed(toolbar.querySelector('button[aria-label="Underline"]'), cmd("underline"));
-    setPressed(typeMenu.querySelector('[aria-label="Strikethrough"]'), cmd("strikeThrough"));
+    setPressed(toolbar.querySelector('[aria-label="Strikethrough"]'), cmd("strikeThrough"));
     const sel = d.getSelection();
     const node = sel?.anchorNode;
     let walk = (node ? (node.nodeType === 1 ? node : node.parentElement) : null) as HTMLElement | null;
@@ -235,23 +253,23 @@ export function wireToolbar(editor: Editor, toolbar: HTMLElement, helpers: {
     let sizePt = 0;
     let align = "";
     while (walk && host?.contains(walk)) {
-      if (walk.style.color) color = walk.style.color;
-      if (walk.style.backgroundColor) bg = walk.style.backgroundColor;
-      if (walk.style.fontFamily) family = walk.style.fontFamily.replace(/['"]/g, "").split(",")[0]?.trim() ?? "";
-      if (walk.style.fontSize) {
+      if (!color && walk.style.color) color = walk.style.color;
+      if (!bg && walk.style.backgroundColor) bg = walk.style.backgroundColor;
+      if (!family && walk.style.fontFamily) family = walk.style.fontFamily.replace(/['"]/g, "").split(",")[0]?.trim() ?? "";
+      if (!sizePt && walk.style.fontSize) {
         const n = parseFloat(walk.style.fontSize);
         sizePt = walk.style.fontSize.endsWith("px") ? Math.round((n * 72) / 96) : n;
       }
       const a = walk.style.textAlign || walk.getAttribute("data-align") || "";
-      if (a) align = a;
+      if (!align && a) align = a;
       walk = walk.parentElement;
     }
     const fgChip = typeMenu.querySelector("#fg-color") as HTMLElement | null;
     const bgChip = typeMenu.querySelector("#bg-color") as HTMLElement | null;
     if (fgChip) fgChip.style.background = color || "#000";
     if (bgChip) bgChip.style.background = bg || "transparent";
-    if (family) font.value = family;
-    if (sizePt) size.value = String(sizePt);
+    font.value = family || "Velo Sans";
+    size.value = String(sizePt || 12);
     const typeOn = !!(color || bg || (family && family !== "Velo Sans") || (sizePt && sizePt !== 12));
     setPressed(toolbar.querySelector('button[title="Type and color"]'), typeOn);
     const colorRows = typeMenu.querySelectorAll(".pg-tb-row--color");

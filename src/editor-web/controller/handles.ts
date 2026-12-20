@@ -11,12 +11,22 @@ const MENU_ITEMS: Array<{ label: string; icon: IconName; type: InsertBlockType }
   { label: "Heading 1", icon: "heading1", type: "heading1" },
   { label: "Heading 2", icon: "heading2", type: "heading2" },
   { label: "Heading 3", icon: "heading3", type: "heading3" },
+  { label: "Heading 4", icon: "heading3", type: "heading4" },
+  { label: "Heading 5", icon: "heading3", type: "heading5" },
+  { label: "Heading 6", icon: "heading3", type: "heading6" },
   { label: "Quote", icon: "quote", type: "quote" },
+  { label: "Callout", icon: "fileText", type: "callout" },
+  { label: "Code block", icon: "code", type: "codeBlock" },
   { label: "Bulleted list", icon: "listUnordered", type: "listUnordered" },
   { label: "Numbered list", icon: "listOrdered", type: "listOrdered" },
+  { label: "Task list", icon: "listOrdered", type: "taskList" },
   { label: "Table", icon: "table", type: "table" },
   { label: "Columns", icon: "columns3", type: "columns" },
   { label: "Equation", icon: "equation", type: "equationBlock" },
+  { label: "Table of contents", icon: "fileText", type: "tableOfContents" },
+  { label: "Section break", icon: "split", type: "sectionBreak" },
+  { label: "Conditional (#if)", icon: "sliders", type: "conditional" },
+  { label: "Loop (#each)", icon: "sliders", type: "loop" },
   { label: "Page break", icon: "split", type: "pageBreak" },
   { label: "Horizontal rule", icon: "minus", type: "horizontalRule" },
 ];
@@ -111,11 +121,19 @@ export function attachBlockHandles(s: EditorState, cmds: ReturnType<typeof bindC
     dropLine.className = "pde-drop-line";
     s.ui.append(dropLine);
     const onMove = (ev: PointerEvent): void => {
-      const els = s.blockElements();
-      let target = fromIndex;
-      for (let i = 0; i < els.length; i++) {
-        const r = els[i]!.getBoundingClientRect();
-        if (ev.clientY > r.top + r.height / 2) target = i;
+      const containerEl = blockEl.parentElement ?? s.container;
+      const els = Array.from(containerEl.children).filter((c) => (c as HTMLElement).hasAttribute?.("data-node-id")) as HTMLElement[];
+      let target = els.length ? 0 : fromIndex;
+      if (els.length) {
+        const firstR = els[0]!.getBoundingClientRect();
+        if (ev.clientY < firstR.top + firstR.height / 2) {
+          target = 0;
+        } else {
+          for (let i = 0; i < els.length; i++) {
+            const r = els[i]!.getBoundingClientRect();
+            if (ev.clientY > r.top + r.height / 2) target = i;
+          }
+        }
       }
       toIndex = target;
       hostEl = dropHostFromPoint(s, ev.clientX, ev.clientY, blockEl);

@@ -39,18 +39,19 @@ export function attachShortcutSheet(s: EditorState): { open: () => void; destroy
   }
 
   const onKey = (e: KeyboardEvent): void => {
-    const t = e.target as HTMLElement;
-    if (t.closest?.("input, textarea")) return;
+    const t = e.target as HTMLElement | null;
+    if (t?.closest?.("input, textarea, [contenteditable='true']") || (t && s.container.contains(t))) {
+      if (e.key === "Escape") destroy();
+      return;
+    }
     if (e.key === "?" && !e.ctrlKey && !e.metaKey) { e.preventDefault(); open(); }
     if (e.key === "Escape") destroy();
   };
-  s.container.addEventListener("keydown", onKey);
   s.ownerDoc.addEventListener("keydown", onKey);
   return {
     open,
     destroy() {
       destroy();
-      s.container.removeEventListener("keydown", onKey);
       s.ownerDoc.removeEventListener("keydown", onKey);
     },
   };

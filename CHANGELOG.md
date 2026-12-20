@@ -4,6 +4,40 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and [
 
 ## [Unreleased]
 
+## [1.3.0] — 2026-12-20
+
+Minor release focused on editing reliability, usability, complete interactive support for v1.2.0 blocks, and finishing both-axis table cell merging/splitting without breaking `1.x` compatibility.
+
+### Added
+- **Merge and split table cells on both axes**: "Merge and split cells" menu in the table bar merges the selected range, merges right/down, and splits merged cells back into a grid. Edge merge buttons are disabled cleanly and no-op merges never pollute undo history.
+- `core/model/table-grid`: resolves a table into a rows × columns grid (HTML semantics) with span-aware merge, split, and row/column insert and delete.
+- **Span-aware table `Tab` / `Shift+Tab` navigation** in the editor (appends a blank row when tabbing past the last cell), and **`Repeat rows (template)`** popover in the table bar.
+- **Full interactive editing for v1.2.0 blocks**:
+  - `code-block`: popover to edit code (`Tab` inserts 2 spaces), language (9 languages), line numbers toggle, and copy button.
+  - `callout`: popover to switch variant (`info`, `tip`, `warning`, `danger`, `note`) and edit/toggle title while body remains editable.
+  - `task-list`: creatable from palette/menus; checkboxes sync reliably to AST with undo/redo.
+  - `table-of-contents`: config popover (`maxDepth` 1–6, `leaderStyle`), nested heading scanning (columns, callouts, tables), and clickable jump navigation.
+  - `section-break`: popover for orientation (`portrait`/`landscape`) and page-number restart; respected in `page-preview`.
+  - `footnote-ref` & `document.footnotes`: `commands.insertFootnote`, edit/delete popover (including `customMark`), and a rendered footnotes list at the bottom of the editor.
+  - `conditional` (`#if`/`else`) & `loop` (`#each`/`empty`): clickable header bar to edit expression/path/alias and toggle `else`/`empty` branches; bodies are directly editable.
+  - `page.headerFooter`: `editor.openHeaderFooterDialog()` for left/center/right zones, different first page, and odd/even pages.
+  - **Headings H4–H6** in menus, command palette, and outline (`getOutline()` now returns levels 1–6 and traverses callout/conditional/loop).
+- **Clipboard & image UX**: `copy`/`cut` write `application/x-pde-fragment`, image paste via `onImageFile`, expanded HTML paste allowlist (headings 4–6, `pre`, `del`, `hr`, `aside`, `sup`, `sub`, `figure`, `img`, safe inline styles), inline link input in selection bubble, live image caption updates, L/C/R alignment and Replace button in image popover, Clear/Default button in Office color palette, and expanded font size options (8–48pt).
+- Playground seed showcases merged table cells, `code-block`, `callout`, `task-list`, `table-of-contents`, `footnote-ref`, `conditional`, and `loop`.
+
+### Fixed
+- **Undo/redo typing coalescing**: `History.push()` now preserves the pre-burst snapshot instead of overwriting it, so Undo reverts the whole typing burst.
+- **Nested list DOM corruption**: `domToAst` removes nested `<ul>/<ol>` from the cloned element instead of mutating the live DOM.
+- **Table cell inline text duplication**: direct inline elements (`<strong>`, `<a>`, …) in `<td>`/`<th>` are no longer pushed twice during parsing.
+- **Duplicate block IDs on native `Enter` split**: `domToAst` deduplicates repeated `data-node-id` values.
+- **Silent metadata loss on DOM round-trip**: preserves `TableNode.repeat`, `ColumnsNode.gapUm`, `ParagraphNode.style`, `EquationBlockNode.label`, `LinkNode.title`, `InlineImageNode.widthUm`/`heightUm`, `VariableNode.valueType`, and `HeadingNode`/`QuoteNode` `align`.
+- **Caret preservation across `s.render()`**: saves and restores caret position during undo/redo, block operations, and lazy MathJax re-renders.
+- **Table merge/split edge cases**: right-to-left move order in `deleteGridRows` (2+ `rowSpan` origins), validator rejects `colSpan` overlapping `rowSpan` carry slots, grid-aware column resize handles when row 0 is merged, `table-ui` cell lookup & insert-after-span, rectangular drag-selection in header/first column, and pure helpers `insertRowAfter`/`setCellSpan`/`getNextCell`.
+- **Exports**: PDF `rowSpan` cells inherit origin fill and omit internal horizontal borders; DOCX writes `w:vMerge` continuation cells; ODT writes `table:covered-table-cell`; image alignment inside table cells is saved and respected in PDF.
+- **Keyboard & overlays**: `?` no longer blocks typing inside `contenteditable` (and shortcuts/find listeners attach once); `Tab`/`Shift+Tab` nests/unnests list items; `toggleMark("code")` unwraps existing `<code>`; escape hatch for `contenteditable="false"` atomic blocks at document edges; `normalizeDocument` and `nesting.ts` recurse into `callout`/`conditional`/`loop`.
+- **Find & Replace**: single Replace targets `cursor`, multi-hit highlighting within the same block, `Escape`/`Enter`/`Shift+Enter`, and traversal of `code-block`, `callout`, `conditional`, `loop`, and `footnotes`.
+- **Link, Equation, Variable & Toolbar**: Link popover unwraps the exact `<a>` (no `clearFormat()`), adds `title`, inline URL errors, `Enter`/`Escape`; Equation editor avoids focusing hidden textarea in Preview, honors inline ↔ block conversion when editing, adds `label`, and click-outside dismiss; Variable popover live-updates preview, shows validation errors, adds `Delete`/`Enter`/`Escape`; Selection bubble works inside tables and columns (inline marks only) with `strike`, `code`, and `aria-pressed`; Toolbar color/highlight preserve selection, toggle between palettes, fix `Strikethrough` pressed state, keep innermost styles, and reset font/size selects; `size-picker` closes on `Escape`; `nw` image resize handle widens when dragged left (and defers undo snapshot past drag threshold); drag handles can drop at index 0 and respect nested containers.
+
 ## [1.2.0] — 2026-12-19
 
 Integrates the `dev` branch (archived as tag `archive/dev`) and brings every new block to all four outputs: editor, PDF, DOCX and ODT.

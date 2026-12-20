@@ -1,53 +1,35 @@
 # Roadmap
 
-This is the **product** plan. For comprehensive architecture and step-by-step task specifications, see [Feature Specifications & Detailed Roadmap](./feature-specifications.md). Design notes live in the repo (`roadmap_editor_documental_portable.md`, `roadmap_usabilidad_y_adaptadores.md`). Status is honest against the code: `[x]` shipped · `[~]` partial · `[ ]` not started.
+This is the **product** plan. For comprehensive architecture and step-by-step task specifications, see [Feature Specifications & Detailed Roadmap](./feature-specifications.md). Status is honest against the code: `[x]` shipped · `[~]` partial · `[ ]` not started.
 
-We are on **`1.0.0-beta`**. A frozen **1.0.0** needs the items in **Next**, not a rewrite of the core.
+We are on **`1.3.0`** (minor release focused on usability, editing fidelity, table merge/split on both axes, and full editor support for every v1.2.0 block).
 
-## Now (shipped in the beta)
+## Shipped through `1.3.0`
 
-**Core.** Versioned JSON AST, operations, normalize, canonical hash, history (document snapshot + ops), schema + validator.
+**Core.** Versioned JSON AST, operations, normalize (including `callout`/`conditional`/`loop`), canonical hash, history (pre-burst typing coalescing fix), schema + validator (including `colSpan`+`rowSpan` overlap checks and LaTeX parsing via MathJax 4).
 
-**Editor.** `contenteditable` host, IME, paste allowlist, tables (cells, align, col/row resize, merge/split), columns, images (drop, resize, align), LaTeX via MathJax 4 (SVG in editor, vector PDF, OMML in DOCX, MathML in ODT), four themes.
+**Editor.** `contenteditable` host with caret preservation across renders, IME, expanded paste allowlist + internal fragments + image paste, tables (cells, merge/split on both axes via `core/model/table-grid`, grid-aware resize, Tab/Shift+Tab navigation + auto-row, template `repeat` UI), columns (gap UI, image align), images (`nw`/`se` resize, live caption, align, replace), LaTeX via MathJax 4 (inline ↔ block conversion, labels, SVG in editor, vector PDF, OMML in DOCX, MathML in ODT), four themes.
 
-**Usability (track A — all `[x]`).** Command palette and slash menu, selection bubble, variable/link popovers, find/replace, template preview, outline, image-as-product, page preview, autosave/restore hooks, keyboard/`?` sheet and narrow viewport.
+**Rich & Template Blocks (full editor + PDF/DOCX/ODT parity).** `code-block` (9 languages, line numbers, editor popover), `callout` (5 variants + title), `task-list` (interactive checkboxes with undo), `table-of-contents` (depth/leader config, nested headings, click navigation), `section-break` (orientation + page numbering + page preview), `footnote-ref` + `footnotes` (editor popover + bottom list), `conditional` (`#if`/`else` editable), `loop` (`#each`/`empty` editable), `page.headerFooter` dialog, and H1–H6 in menus and outline.
 
-**Templates.** `{{path | format ?? "fallback"}}`, safe resolver, currency/date, repeat rows.
+**Usability (track A — all `[x]`).** Command palette and slash menu, selection bubble (also inside tables and columns, inline link input), variable/link popovers (live preview, unlink, validation errors), find/replace (cursor-aware, multi-hit highlight, Escape/Enter, all block types), template preview, outline, image-as-product, page preview, autosave/restore hooks, keyboard/`?` sheet (safe while typing) and narrow viewport.
 
-**Export.** `exportDocument` for **PDF, ODT, and DOCX**. PDF is the strongest path (layout, contiguous tables, PNG downscale). Office packages are product-complete at the API surface; visual parity vs PDF is still weaker.
+**Runtime deps.** Pinned **MathJax 4** only (`@mathjax/src`, `@mathjax/mathjax-newcm-font`, `@mathjax/mathjax-mhchem-font-extension` `4.1.3`), enforced by `check:deps`. Lazy-loaded in browser bundles; eager in Node.
+
+**Export.** `exportDocument` for **PDF, ODT, and DOCX**, including `w:vMerge`/`table:covered-table-cell` and continuous PDF `rowSpan` fills/borders.
 
 **Hosts.** Vanilla / React / Vue / Svelte / Angular / Astro samples. No framework in the core package.
 
-**Ports.** In-memory document repo + SQL migration; S3 SigV4 helpers. No `pg` driver and no live bucket in CI.
+## Next (1.x backlog)
 
-## Next (toward 1.0.0)
+1. **Office CI** — open/save golden ODT and DOCX with system LibreOffice on CI runners.
+2. **PDF/WebP/SVG rasterization** — optional host-supplied rasterizer for WebP/SVG in PDF.
+3. **Real PG / S3 in CI** — optional job with `pg` and fake S3 in the workflow.
 
-Ordered so each slice is testable without expanding the AST. **No new runtime npm deps.** Optional entries stay split so the editor bundle never pulls export or LibreOffice.
-
-1. **`velo-text/api-report` (slots)** — `[x]` map of variable / table / image / equation tags for the backend; `dataFromSlotValues` / `assetsFromSlotValues`. Front installs only `editor-web` / `vanilla`. Nothing gzip > 2 MB.
-2. **Office CI** — open/save a golden ODT and DOCX with **system** LibreOffice on the runner (apt), not an npm WASM. Today we only have in-repo validators.
-3. **PDF / Office parity** — tables, image align/size, columns, and equations in ODT/DOCX closer to the PDF boxes. SVG/WebP PNG fallback for old Word — our encoder, no extra suite.
-4. **PDF fonts** — Standard-14 Helvetica/Symbol only. Optional **embedded TTF** behind a host-supplied font **bytes** port (license stays with the host; we do not ship font files).
-5. **Real PG / S3 in CI** — optional job with `pg` and a fake S3 **in the workflow**, not in `dependencies`.
-6. **Color / fontSize in PDF** — `[x]` AST marks (`color`, `fontSizePt`, bold/italic) map to `/rg` and Standard-14 faces in the same `exportPdf` path.
-7. **Perceptual goldens** — `[x]` HTML snapshots plus CI raster diffs (`pdftoppm` / poppler-utils, not an npm dep): `pnpm run test:pdf-pages`.
-
-## Later (explicitly out of 1.0)
+## Later (2.x / out of 1.x)
 
 | Item | Why it waits |
 | --- | --- |
 | CRDT / comments / track changes | Second source of truth; breaks the single-AST rule |
 | Import arbitrary DOCX/ODT | Inverse of export; unbounded surface |
-| Native OS print / Word headers-footers | Page preview already uses `document.page` + layout |
-| Extra themes, plugin marketplace, AI | Tokens + four presets are the contract |
-| Puppeteer / LO-in-the-browser / fat PDF kits | Exceeds the ~2 MB gzip budget; export is our writers |
-
-## How we take a slice
-
-1. One user-visible path in the [Playground](/playground/).
-2. At least Vanilla (or the adapter that owns the feature).
-3. Export must not regress (`exportDocument` + smoke).
-4. `dependencies` stays `{}`.
-5. A short note on the matching guide page.
-
-Source files stay **≤ 250 lines**. New behavior goes through ports (`Clock`, `IdGenerator`, `BinarySink`, `AssetResolver`) — not `window` in `src/core`.
+| Plugin marketplace / AI | Out of core scope |

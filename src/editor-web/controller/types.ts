@@ -19,11 +19,21 @@ export type InsertBlockType =
   | "heading1"
   | "heading2"
   | "heading3"
+  | "heading4"
+  | "heading5"
+  | "heading6"
   | "quote"
   | "listUnordered"
   | "listOrdered"
+  | "taskList"
   | "table"
   | "equationBlock"
+  | "codeBlock"
+  | "callout"
+  | "tableOfContents"
+  | "sectionBreak"
+  | "conditional"
+  | "loop"
   | "pageBreak"
   | "horizontalRule"
   | "columns";
@@ -46,14 +56,15 @@ export interface Editor {
     clearFormat(): void;
     insertVariable(path: string, format?: string, fallback?: string): void;
     insertEquation(latex: string, display?: boolean): void;
+    insertFootnote(text?: string): void;
     insertImage(assetId: string, widthUm?: number, heightUm?: number): void;
     insertTable(rows: number, cols: number): void;
     insertColumns(countOrPcts?: number | number[]): void;
     insertColumnMosaic(counts: number[]): void;
     insertBlock(type: InsertBlockType): void;
     deleteCurrentBlock(): void;
-    setColor(color: string): void;
-    setHighlight(color: string): void;
+    setColor(color: string, saved?: { blockId: string; start: number; end: number } | null): void;
+    setHighlight(color: string, saved?: { blockId: string; start: number; end: number } | null): void;
     setFontFamily(family: string, saved?: { blockId: string; start: number; end: number } | null): void;
     setFontSizePt(pt: number, saved?: { blockId: string; start: number; end: number } | null): void;
     indent(delta?: number): void;
@@ -63,15 +74,16 @@ export interface Editor {
   openFind(replace?: boolean): void;
   openShortcuts(): void;
   openEquationEditor(opts?: { latex?: string; display?: boolean }): void;
+  openHeaderFooterDialog(): void;
   setPagePreview(on: boolean): void;
-  getOutline(): Array<{ id: string; level: 1 | 2 | 3; text: string }>;
+  getOutline(): Array<{ id: string; level: 1 | 2 | 3 | 4 | 5 | 6; text: string }>;
   focusBlock(id: string): boolean;
   captureTextSelection(): { blockId: string; start: number; end: number } | null;
   destroy(): void;
 }
 
 export const BLOCK_SEL =
-  'p, h1, h2, h3, h4, h5, h6, blockquote, ul, ol, table, figure, hr, [data-node-type="page-break"], [data-node-type="equation-block"], [data-node-type="columns"]';
+  'p, h1, h2, h3, h4, h5, h6, blockquote, ul, ol, table, figure, hr, [data-node-type="page-break"], [data-node-type="equation-block"], [data-node-type="columns"], [data-node-type="code-block"], [data-node-type="callout"], [data-node-type="section-break"], [data-node-type="table-of-contents"], [data-node-type="conditional"], [data-node-type="loop"]';
 
 export const MAX_HISTORY = 100;
 export const COALESCE_MS = 800;

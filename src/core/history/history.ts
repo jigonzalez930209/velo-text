@@ -30,7 +30,7 @@ export class History {
       this.lastIntent === entry.intent && now - this.lastTime < 1000 && this.undoStack.length > 0 && entry.intent === "typing";
     if (shouldCoalesce) {
       const top = this.undoStack[this.undoStack.length - 1]!;
-      top.document = entry.document;
+      // Keep top.document as the pre-burst snapshot so Undo reverts the whole typing burst.
       top.inverses = [...entry.inverses, ...top.inverses];
       top.ops = [...top.ops, ...entry.ops];
     } else {

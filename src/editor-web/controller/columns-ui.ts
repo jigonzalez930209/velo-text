@@ -152,10 +152,25 @@ export function attachColumnsUi(s: EditorState): { hideColumnsUi: () => void } {
       host.append(barAlignPad(s.ownerDoc, hv.h, hv.v, (a) => layoutOp(() => {
         for (const slot of slots()) {
           for (const bl of slot.blocks) {
-            if (bl.type === "paragraph" || bl.type === "heading" || bl.type === "quote") (bl as { align?: string }).align = a;
+            if (bl.type === "image") {
+              if (a === "center" || a === "right") (bl as { align?: string }).align = a;
+              else delete (bl as { align?: string }).align;
+            } else if (bl.type === "paragraph" || bl.type === "heading" || bl.type === "quote") {
+              (bl as { align?: string }).align = a;
+            }
           }
         }
       }), (a) => layoutOp(() => { for (const slot of slots()) slot.vAlign = a; })));
+    })));
+    barEl.append(barFlyBtn(s.ownerDoc, "sliders", "Column gap", (btn) => openFly(btn, (host) => {
+      const cur = node()?.gapUm ?? 4000;
+      for (const [um, label] of [[0, "None (0)"], [2000, "Tight"], [4000, "Normal"], [8000, "Wide"]] as const) {
+        host.append(barMenuItem(s.ownerDoc, label, () => {
+          hideFly();
+          const n = node();
+          if (n) layoutOp(() => { n.gapUm = um; });
+        }, cur === um));
+      }
     })));
     barEl.append(barFlyBtn(s.ownerDoc, "columns3", "Column widths", (btn) => openFly(btn, (host) => {
       for (const preset of COLUMN_PRESETS) {

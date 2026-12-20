@@ -33,15 +33,32 @@ export function attachVariableUi(s: EditorState): { hideVariableUi: () => void }
       <label>Format<input data-f="format" value="${esc(format)}" placeholder="currency:ARS"></label>
       <label>Fallback<input data-f="fallback" value="${esc(fallback)}"></label>
       <p data-preview class="pde-var-preview">${esc(preview)}</p>
-      <button type="button" data-apply>Apply</button>`;
-    pop.querySelector("[data-apply]")?.addEventListener("click", () => {
-      const p = (pop!.querySelector('[data-f="path"]') as HTMLInputElement).value.trim();
-      const f = (pop!.querySelector('[data-f="format"]') as HTMLInputElement).value.trim();
-      const fb = (pop!.querySelector('[data-f="fallback"]') as HTMLInputElement).value.trim();
-      if (!p) return;
+      <p data-err class="pde-inline-err" role="alert" hidden></p>
+      <div class="pde-pop-actions">
+        <button type="button" data-apply>Apply</button>
+        <button type="button" data-del>Delete</button>
+      </div>`;
+    const pIn = pop.querySelector('[data-f="path"]') as HTMLInputElement;
+    const fIn = pop.querySelector('[data-f="format"]') as HTMLInputElement;
+    const fbIn = pop.querySelector('[data-f="fallback"]') as HTMLInputElement;
+    const prevEl = pop.querySelector("[data-preview]") as HTMLElement;
+    const errEl = pop.querySelector("[data-err]") as HTMLElement;
+    const updatePreview = (): void => {
+      const p = pIn.value.trim();
+      const f = fIn.value.trim();
+      const d = s.opts.getTemplateData?.() ?? {};
+      const res = p ? safeResolve(d, p) : { found: false, value: undefined };
+      prevEl.textContent = res.found ? formatValue(res.value, f || undefined) : (fbIn.value.trim() || "(unresolved)");
+      errEl.hidden = true;
+    };
+    const apply = (): void => {
+      const p = pIn.value.trim();
+      const f = fIn.value.trim();
+      const fb = fbIn.value.trim();
+      if (!p) { errEl.textContent = "Path is required"; errEl.hidden = false; pIn.focus(); return; }
       const source = `{{${p}${f ? ` | ${f}` : ""}${fb ? ` ?? "${fb}"` : ""}}}`;
       const parsed = parseVariableSource(source);
-      if (!parsed.ok) return;
+      if (!parsed.ok) { errEl.textContent = parsed.errors[0]?.message ?? "Invalid variable expression"; errEl.hidden = false; return; }
       span.setAttribute("data-path", p);
       span.setAttribute("data-source", source);
       if (f) span.setAttribute("data-format", f); else span.removeAttribute("data-format");
@@ -49,13 +66,22 @@ export function attachVariableUi(s: EditorState): { hideVariableUi: () => void }
       span.textContent = source;
       s.syncFromDom(false);
       hideVariableUi();
+    };
+    [pIn, fIn, fbIn].forEach((inp) => inp.addEventListener("input", updatePreview));
+    pop.querySelector("[data-apply]")?.addEventListener("click", apply);
+    pop.querySelector("[data-del]")?.addEventListener("click", () => { span.remove(); s.syncFromDom(false); hideVariableUi(); });
+    pop.addEventListener("keydown", (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") { ev.preventDefault(); hideVariableUi(); }
+      else if (ev.key === "Enter") { ev.preventDefault(); apply(); }
     });
     s.ui.append(pop);
     clampToWrapper(s, pop);
+    pIn.focus();
   }
 
   s.addBoth("click", ((e: MouseEvent) => {
     const el = e.target as HTMLElement | null;
+    if (el?.closest?.(".pde-var-popover")) return;
     const span = el?.closest?.('[data-node-type="variable"]') as HTMLElement | null;
     if (!span || !s.container.contains(span)) { hideVariableUi(); return; }
     e.preventDefault();

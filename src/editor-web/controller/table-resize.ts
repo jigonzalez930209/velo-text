@@ -41,18 +41,53 @@ export function findTableNode(s: EditorState, table: HTMLElement): TableNode | n
   return n?.type === "table" ? n : null;
 }
 
-function firstRowCells(table: HTMLTableElement): HTMLElement[] {
-  const row = table.querySelector("tr");
-  return row ? (Array.from(row.children) as HTMLElement[]) : [];
+function gridColRects(s: EditorState, table: HTMLTableElement): Array<{ left: number; width: number }> {
+  const t = wrapperRel(s, table);
+  const cols = Array.from(table.querySelectorAll("colgroup col")) as HTMLElement[];
+  const colCount = cols.length;
+  if (!colCount) {
+    const row = table.querySelector("tr");
+    const cells = row ? (Array.from(row.children) as HTMLElement[]) : [];
+    return cells.map((c) => {
+      const r = wrapperRel(s, c);
+      return { left: r.left, width: r.width };
+    });
+  }
+  const widths = cols.map((c) => {
+    const r = c.getBoundingClientRect().width;
+    if (r > 1) return r;
+    const w = parseFloat(c.style.width) || 0;
+    if (w > 1) return w;
+    const um = Number(c.getAttribute("data-col-width-um")) || 0;
+    return um > 0 ? umToPx(um) : 0;
+  });
+  // If any column has a measured single-column cell in the DOM, prefer it.
+  for (const el of Array.from(table.querySelectorAll("td, th")) as HTMLElement[]) {
+    if ((Number(el.getAttribute("colspan")) || 1) !== 1) continue;
+    const ci = Number(el.getAttribute("data-col-index"));
+    if (Number.isNaN(ci) || ci < 0 || ci >= colCount) continue;
+    const r = el.getBoundingClientRect().width;
+    if (r > 1) widths[ci] = r;
+  }
+  const totalMeasured = widths.reduce((n, w) => n + w, 0);
+  const scale = totalMeasured > 1 && t.width > 1 ? t.width / totalMeasured : 1;
+  const out: Array<{ left: number; width: number }> = [];
+  let x = t.left;
+  for (let i = 0; i < colCount; i++) {
+    const w = (widths[i] || 0) * scale;
+    out.push({ left: x, width: w });
+    x += w;
+  }
+  return out;
 }
 
 function placeColHandles(s: EditorState, table: HTMLTableElement, layer: HTMLElement): void {
   const t = wrapperRel(s, table);
-  const cells = firstRowCells(table);
+  const rects = gridColRects(s, table);
   const tableId = table.getAttribute("data-node-id") ?? "";
   for (const old of Array.from(layer.querySelectorAll(".pde-col-handle"))) old.remove();
-  for (let i = 0; i < cells.length - 1; i++) {
-    const r = wrapperRel(s, cells[i]!);
+  for (let i = 0; i < rects.length - 1; i++) {
+    const r = rects[i]!;
     const h = s.ownerDoc.createElement("span");
     h.className = "pde-col-handle";
     h.dataset.colIndex = String(i);
@@ -95,9 +130,9 @@ export function bindTableResize(s: EditorState): void {
       const left = tblNode.columns[colIdx];
       const right = tblNode.columns[colIdx + 1];
       if (!left || !right) return;
-      const cells = firstRowCells(table);
-      const lw = cells[colIdx]?.getBoundingClientRect().width ?? 0;
-      const rw = cells[colIdx + 1]?.getBoundingClientRect().width ?? 0;
+      const rects = gridColRects(s, table);
+      const lw = rects[colIdx]?.width ?? 0;
+      const rw = rects[colIdx + 1]?.width ?? 0;
       const startL = lw > 1 ? Math.round(lw * PX_UM) : left.widthUm;
       const startR = rw > 1 ? Math.round(rw * PX_UM) : right.widthUm;
       finishDrag(s, startX, startY, (ev) => {

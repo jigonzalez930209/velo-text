@@ -97,12 +97,25 @@ export function buildSampleDocument(): { doc: PortableDocument; bytes: Record<st
         } },
       ],
     },
+    {
+      type: "list", id: g.next(), kind: "unordered",
+      items: [
+        { id: g.next(), checked: true, content: [tx(g, "Interactive task list item (done)")] },
+        { id: g.next(), checked: false, content: [tx(g, "Click checkbox to toggle")] },
+      ],
+    },
+    { type: "code-block", id: g.next(), language: "typescript", showLineNumbers: true, code: "export function greet(name: string) {\n  return `Hello, ${name}!`;\n}\n" },
+    { type: "callout", id: g.next(), variant: "tip", title: "Tip", children: [createParagraph(g, [tx(g, "Click the callout title to change variant or title.")])] },
+    { type: "table-of-contents", id: g.next(), maxDepth: 3, leaderStyle: "dots" },
+    { type: "conditional", id: g.next(), expression: "total > 0", children: [createParagraph(g, [tx(g, "Shown when total > 0.")])] },
+    { type: "loop", id: g.next(), path: "items", alias: "item", children: [createParagraph(g, [tx(g, "Repeated block for each item.")])] },
     createHeading(g, 2, [tx(g, "Variables")]),
     createParagraph(g, [
       tx(g, "Hello "), createVariable(g, "name", "{{name}}", { valueType: "string" }),
       tx(g, ", total "), createVariable(g, "total", "{{total | currency:ARS}}", { valueType: "number", format: "currency:ARS" }),
       tx(g, ", date "), createVariable(g, "date", "{{date | date:dd/MM/yyyy}}", { valueType: "date", format: "date:dd/MM/yyyy" }),
       tx(g, "."),
+      { type: "footnote-ref", id: g.next(), footnoteId: "fn_demo" },
     ]),
     createHeading(g, 2, [tx(g, "Table")]),
     (() => {
@@ -112,6 +125,9 @@ export function buildSampleDocument(): { doc: PortableDocument; bytes: Record<st
         createImageBlock(g, SVG_ID, { alt: "SVG in cell", widthUm: 50000, heightUm: 20000 }),
       ];
       t.rows[2]!.cells[0]!.style = { background: "#fde68a" };
+      // Merged cell preview (rowSpan / colSpan)
+      t.rows[0]!.cells[1]!.colSpan = 2;
+      t.rows[0]!.cells.pop();
       return t;
     })(),
     createHeading(g, 2, [tx(g, "Custom layout")]),
@@ -138,5 +154,8 @@ export function buildSampleDocument(): { doc: PortableDocument; bytes: Record<st
     createParagraph(g, [tx(g, "Use Ctrl+Shift+P, slash menu, or the Insert panel for the same actions as this sample.")]),
   ];
 
+  doc.footnotes = {
+    fn_demo: { id: "fn_demo", blocks: [createParagraph(g, [tx(g, "Variables resolve safely with optional formatters and fallbacks.")])] },
+  };
   return { doc, bytes: { [PNG_ID]: png, [SVG_ID]: svg } };
 }

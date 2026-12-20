@@ -19,7 +19,7 @@ function swatch(doc: Document, hex: string, selected: string, onPick: (hex: stri
 
 export function mountOfficePalette(
   doc: Document,
-  opts: { selected?: string; onPick: (hex: string) => void },
+  opts: { selected?: string; onPick: (hex: string) => void; allowClear?: boolean },
 ): HTMLElement {
   const root = doc.createElement("div");
   root.className = "pde-color-palette";
@@ -45,5 +45,17 @@ export function mountOfficePalette(
   std.className = "pde-color-row";
   for (const hex of OFFICE_STANDARD) std.append(swatch(doc, hex, selected, opts.onPick));
   root.append(std);
+  if (opts.allowClear !== false) {
+    const clear = doc.createElement("button");
+    clear.type = "button";
+    clear.className = "pde-color-clear";
+    clear.textContent = "Clear / Default";
+    clear.onmousedown = (ev) => ev.preventDefault();
+    clear.onclick = (ev) => {
+      ev.stopPropagation();
+      opts.onPick("");
+    };
+    root.append(clear);
+  }
   return root;
 }

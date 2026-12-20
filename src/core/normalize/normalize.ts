@@ -50,6 +50,14 @@ function canonicalizeInlineIds(root: RootNode): void {
         }
       } else if (b.type === "columns") {
         for (const col of b.columns) walkBlocks(col.blocks);
+      } else if (b.type === "callout") {
+        walkBlocks(b.children ?? []);
+      } else if (b.type === "conditional") {
+        walkBlocks(b.children ?? []);
+        if (b.elseChildren) walkBlocks(b.elseChildren);
+      } else if (b.type === "loop") {
+        walkBlocks(b.children ?? []);
+        if (b.emptyChildren) walkBlocks(b.emptyChildren);
       }
     }
   };
@@ -133,6 +141,14 @@ function normalizeBlock(block: BlockNode): void {
       }
       for (const b of col.blocks) normalizeBlock(b);
     }
+  } else if (block.type === "callout") {
+    for (const b of block.children ?? []) normalizeBlock(b);
+  } else if (block.type === "conditional") {
+    for (const b of block.children ?? []) normalizeBlock(b);
+    for (const b of block.elseChildren ?? []) normalizeBlock(b);
+  } else if (block.type === "loop") {
+    for (const b of block.children ?? []) normalizeBlock(b);
+    for (const b of block.emptyChildren ?? []) normalizeBlock(b);
   }
 }
 

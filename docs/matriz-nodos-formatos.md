@@ -1,33 +1,40 @@
-# Node × format matrix
+# Node × format matrix (`v1.3.0`)
 
-Product columns: **Web + PDF + ODT + DOCX**. Office visual fidelity vs PDF is weaker for tables, columns, and some images. This table is the source of truth for “what ships”.
+Product columns: **Web + PDF + ODT + DOCX**. This table is the source of truth for “what ships”.
 
 | Nodo / feature | Web (editor) | PDF | ODT | DOCX | Notas |
 |---|---|---|---|---|---|
-| paragraph | ✅ | ✅ | ✅ text:p | ✅ w:p | alineación, indent |
-| heading h1-h6 | ✅ | ✅ size | ✅ text:h | ✅ w:pStyle Heading{n} | outline level |
-| quote | ✅ | ✅ italic | ✅ Quotation | ✅ w:pStyle Quote | — |
-| list ordered/unordered | ✅ | ✅ •/1. | ✅ text:list | ✅ w:numPr | nested futuro |
-| table (span, header) | ✅ edit cells, align, col/row resize | ✅ grid continuo, Y por fila | ⚠️ table:table | ⚠️ w:tbl | v1 PDF sin hueco entre filas |
-| columns | ✅ `.pde-columns` | ✅ celdas lado a lado | ⚠️ table-like | ⚠️ w:tbl | `createColumns` |
-| image block PNG | ✅ resize, align L/C/R | ✅ XObject + **downscale** si el tamaño en página es menor que el original | ⚠️ draw:image | ⚠️ wp:inline | 96 dpi de µm |
-| image block JPEG | ✅ | ✅ DCT passthrough (sin downscale) | ⚠️ | ⚠️ | no hay decoder JPEG |
-| image block WebP | ✅ | ⚠️ no raster | ⚠️ | ⚠️ +placeholder PNG | v1.5 producto |
-| image block SVG | ✅ sanitized | ⚠️ no raster | ⚠️ | ⚠️ +placeholder PNG | 5.1.3 |
-| inline-image | ✅ | ⚠️ | ⚠️ | ⚠️ | — |
-| variable `{{path}}` | ✅ atomic | ✅ materialized | ✅ | ✅ | node tipado |
-| variable \| format | ✅ Intl | ✅ text | ✅ | ✅ | locale explícito |
-| variable fallback ?? | ✅ | ✅ | ✅ | ✅ | — |
-| variable en celda | ✅ | ✅ | ✅ | ✅ | — |
-| repeat rows | ✅ plantilla | ✅ clonado | ✅ | ✅ | límite 1000 |
+| paragraph | ✅ | ✅ | ✅ text:p | ✅ w:p | alineación, indent, style preservado |
+| heading h1-h6 | ✅ (menú + outline) | ✅ size | ✅ text:h | ✅ w:pStyle Heading{n} | outline + TOC |
+| quote | ✅ | ✅ italic | ✅ Quotation | ✅ w:pStyle Quote | alineación |
+| list ordered/unordered | ✅ nested + Tab/Shift+Tab | ✅ •/1./nested | ✅ text:list | ✅ w:numPr | nested preservado en DOM |
+| task list (`checked`) | ✅ checkbox interactivo | ✅ vector square/check | ✅ | ✅ | undo/redo + sync |
+| table (merge/split, span, header, repeat) | ✅ colSpan/rowSpan, Tab nav, resize por grilla, repeat UI | ✅ fill/borde continuo en rowSpan | ✅ table:covered-table-cell | ✅ w:vMerge/gridSpan | `core/model/table-grid` |
+| columns | ✅ `.pde-columns`, gapUm UI | ✅ celdas lado a lado | ⚠️ table-like | ⚠️ w:tbl | `createColumns` |
+| image block PNG | ✅ resize (nw/se), align, replace, caption vivo | ✅ XObject + downscale | ✅ draw:image | ✅ wp:inline | 96 dpi de µm |
+| image block JPEG | ✅ | ✅ DCT passthrough | ✅ | ✅ | — |
+| image block WebP | ✅ | ⚠️ no raster | ⚠️ | ⚠️ +placeholder PNG | — |
+| image block SVG | ✅ sanitized | ⚠️ no raster | ⚠️ | ⚠️ +placeholder PNG | — |
+| inline-image | ✅ dims preservadas | ⚠️ | ⚠️ | ⚠️ | — |
+| variable `{{path}}` | ✅ chip editable + live preview | ✅ materialized | ✅ | ✅ | valueType preservado |
+| variable \| format / fallback ?? | ✅ Intl | ✅ text | ✅ | ✅ | locale explícito |
+| repeat rows | ✅ popover UI | ✅ clonado | ✅ | ✅ | límite 1000 |
+| conditional (`#if` / `else`) | ✅ editable + popover | ✅ pruned | ✅ | ✅ | evaluator sandboxed |
+| loop (`#each` / `empty`) | ✅ editable + popover | ✅ expanded | ✅ | ✅ | límite 1000 |
+| code-block | ✅ editor código/lenguaje/números | ✅ syntax highlight | ✅ | ✅ | 9 lenguajes |
+| callout | ✅ variante/título + body editable | ✅ accent bar | ✅ | ✅ | info/tip/warning/danger/note |
+| table-of-contents | ✅ config + links navegables | ✅ links + outline | ✅ index pre-filled | ✅ TOC field | H1–H6 + anidados |
+| section-break | ✅ orientación + numeración | ✅ MediaBox por sección | ✅ master pages | ✅ sectPr | — |
+| header / footer (`page.headerFooter`) | ✅ diálogo H/F | ✅ `{{pageNumber}}`/`{{totalPages}}` | ✅ live fields | ✅ PAGE/NUMPAGES | first / odd-even |
+| footnote-ref + `footnotes` | ✅ popover + lista al pie | ✅ numeradas por ref | ✅ text:note | ✅ footnotes.xml | customMark o auto |
 | page-break | ✅ | ✅ | ✅ | ✅ w:br page | — |
 | horizontal-rule | ✅ | ✅ | ✅ | ✅ w:pBdr | — |
-| marks bold/italic/underline/strike/code | ✅ | ⚠️ Helvetica | ✅ | ✅ w:rPr | color/fondo en editor |
-| color/background | ✅ | ⚠️ pending PDF | ⚠️ | ⚠️ | — |
-| link | ✅ | ⚠️ | ✅ text:a | ✅ w:hyperlink | block `javascript:` |
+| marks bold/italic/underline/strike/code | ✅ toggle off en `code` | ✅ OFL/mono | ✅ estilos reales | ✅ w:rPr | — |
+| color/background/font/size | ✅ Office palette + Clear | ✅ `/rg` + OFL TTF | ✅ | ✅ | selection preservada |
+| link | ✅ popover con Unlink/title/error | ✅ `/URI` allowlist | ✅ text:a | ✅ w:hyperlink | http/https/mailto/# |
 | hard-break | ✅ | ✅ | ✅ | ✅ w:br | — |
-| equation inline | ✅ MathJax SVG | ✅ vector outlines | ✅ MathML object | ✅ OMML `m:oMath` | MathJax 4; invalid → `$latex$` |
-| equation block | ✅ display | ✅ centered, display style | ✅ MathML object | ✅ `m:oMathPara` | — |
+| equation inline | ✅ MathJax SVG | ✅ vector outlines | ✅ MathML object | ✅ OMML `m:oMath` | MathJax 4 |
+| equation block | ✅ display + `label` | ✅ centered | ✅ MathML object | ✅ `m:oMathPara` | inline ↔ block editable |
 | toolbar icons SVG | ✅ currentColor | — | — | — | `src/assets/icons` |
 
-✅ = v1 producto (Web/PDF) o base interna usable · ⚠️ = limitado / no producto · ❌ = fuera de v1 (§2.2)
+✅ = producto en v1.3.0 · ⚠️ = limitado / fallback · ❌ = fuera de 1.x

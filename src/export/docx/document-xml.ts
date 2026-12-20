@@ -1,6 +1,7 @@
 import { latexToOmml, OMML_NS } from "./omml.js";
 import { XmlWriter } from "../xml/writer.js";
-import type { PortableDocument } from "../../core/model/types.js";
+import type { PortableDocument, TableNode } from "../../core/model/types.js";
+import { buildGrid } from "../../core/model/table-grid.js";
 import { umToEmu } from "../layout/units.js";
 import { isAllowedUri } from "../rich-style.js";
 import { writeCallout, writeCodeBlock, writeList, type DocxContext } from "./rich-blocks.js";
@@ -149,23 +150,33 @@ function writeBlock(w: XmlWriter, block: Record<string, unknown>, doc: PortableD
         w.open("w:tblGrid");
         for (const _col of (block.columns as unknown[]) ?? []) w.selfClose("w:gridCol", { "w:w": "3000" });
         w.close();
-        for (const row of (block.rows as Array<Record<string, unknown>>) ?? []) {
+        const tgrid = buildGrid(block as unknown as TableNode);
+        ((block.rows as Array<Record<string, unknown>>) ?? []).forEach((_row, ri) => {
           w.open("w:tr");
-          for (const cell of (row.cells as Array<Record<string, unknown>>) ?? []) {
+          const slots = tgrid[ri] ?? [];
+          for (let c = 0; c < slots.length;) {
+            const slot = slots[c];
+            const cell = slot?.cell as unknown as Record<string, unknown> | undefined;
+            const colSpan = Math.max(1, (cell?.colSpan as number) || 1);
+            // Slot covered by a cell that started in an earlier row: Word wants an
+            // explicit continuation cell (`w:vMerge` without a value).
+            const continued = !!slot && slot.originRow < ri;
             w.open("w:tc");
             w.open("w:tcPr");
-            if ((cell.colSpan as number) > 1) w.selfClose("w:gridSpan", { "w:val": String(cell.colSpan) });
-            if ((cell.rowSpan as number) > 1) w.selfClose("w:vMerge", { "w:val": "restart" });
-            const va = (cell.style as { vAlign?: string } | undefined)?.vAlign;
+            if (colSpan > 1) w.selfClose("w:gridSpan", { "w:val": String(colSpan) });
+            if (continued) w.selfClose("w:vMerge");
+            else if (cell && (cell.rowSpan as number) > 1) w.selfClose("w:vMerge", { "w:val": "restart" });
+            const va = (cell?.style as { vAlign?: string } | undefined)?.vAlign;
             w.selfClose("w:vAlign", { "w:val": va === "top" ? "top" : va === "bottom" ? "bottom" : "center" });
             w.close();
-            for (const b of (cell.blocks as Array<Record<string, unknown>>) ?? []) writeBlock(w, b, doc, ctx);
+            if (!continued) for (const b of (cell?.blocks as Array<Record<string, unknown>>) ?? []) writeBlock(w, b, doc, ctx);
             // ensure cell has at least one paragraph
-            if (!cell.blocks || (cell.blocks as unknown[]).length === 0) w.open("w:p").close();
+            if (continued || !cell?.blocks || (cell.blocks as unknown[]).length === 0) w.open("w:p").close();
             w.close();
+            c += slot ? colSpan : 1;
           }
           w.close();
-        }
+        });
         w.close();
         break;
       }

@@ -57,8 +57,28 @@ export function pageContentStream(
         s += `${rgb} rg ${tableState.x.toFixed(2)} ${(y - rowH).toFixed(2)} ${cw.toFixed(2)} ${rowH.toFixed(2)} re f\n0 0 0 rg\n`;
       }
       if (isTable) {
+        const noTop = parts.includes("no-top");
+        const noBot = parts.includes("no-bot");
+        const x0 = tableState.x;
+        const x1 = x0 + cw;
+        const y0 = y - rowH;
+        const y1 = y;
         s += `0.3 w 0.45 0.45 0.45 RG\n`;
-        s += `${tableState.x.toFixed(2)} ${(y - rowH).toFixed(2)} ${cw.toFixed(2)} ${rowH.toFixed(2)} re S\n`;
+        if (!noTop && !noBot) {
+          s += `${x0.toFixed(2)} ${y0.toFixed(2)} ${cw.toFixed(2)} ${rowH.toFixed(2)} re S\n`;
+        } else {
+          // Draw edges individually so no horizontal line cuts through a rowSpan cell.
+          if (!noTop) s += `${x0.toFixed(2)} ${y1.toFixed(2)} m ${x1.toFixed(2)} ${y1.toFixed(2)} l S\n`;
+          if (!noBot) s += `${x0.toFixed(2)} ${y0.toFixed(2)} m ${x1.toFixed(2)} ${y0.toFixed(2)} l S\n`;
+          s += `${x0.toFixed(2)} ${y0.toFixed(2)} m ${x0.toFixed(2)} ${y1.toFixed(2)} l S\n`;
+          s += `${x1.toFixed(2)} ${y0.toFixed(2)} m ${x1.toFixed(2)} ${y1.toFixed(2)} l S\n`;
+        }
+      }
+      if (isTable && parts.includes("skip")) {
+        // Slot covered by a merged cell from an earlier row: fill/outer edges already painted.
+        tableState.x += cw;
+        cursorX = tableState.x;
+        continue;
       }
       const rows = splitCellRows(line.segments);
       const fontSize = 11;
@@ -102,7 +122,11 @@ export function pageContentStream(
         const wPt = Math.min(cw - 8, (wUm / 25400) * 72);
         const hPt = Math.min(rowH - 12, Math.max(16, (hUm / 25400) * 72));
         const name = `Im${imgId.replace(/[^A-Za-z0-9]/g, "_")}`;
-        s += `q ${wPt.toFixed(2)} 0 0 ${hPt.toFixed(2)} ${(tableState.x + 4).toFixed(2)} ${(y - 8 - hPt).toFixed(2)} cm /${name} Do Q\n`;
+        // The image honours the cell's horizontal alignment (centered / right).
+        const imgX = cellAlign === "center" ? tableState.x + Math.max(4, (cw - wPt) / 2)
+          : cellAlign === "right" ? tableState.x + Math.max(4, cw - 4 - wPt)
+          : tableState.x + 4;
+        s += `q ${wPt.toFixed(2)} 0 0 ${hPt.toFixed(2)} ${imgX.toFixed(2)} ${(y - 8 - hPt).toFixed(2)} cm /${name} Do Q\n`;
       }
       const gap = isTable ? 0 : Number(parts[6]) || 0;
       tableState.x += cw + gap;

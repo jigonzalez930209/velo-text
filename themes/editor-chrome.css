@@ -122,6 +122,10 @@
 .pde-editor th.pde-cell-sel {
   box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--pde-color-primary) 55%, transparent);
 }
+.pde-editor td.pde-cell-merged,
+.pde-editor th.pde-cell-merged {
+  background-clip: padding-box;
+}
 .pde-editor td.pde-cell-active,
 .pde-editor th.pde-cell-active {
   box-shadow: inset 0 0 0 2px var(--pde-color-primary);
@@ -183,3 +187,27 @@
   font-size: 0.9em;
   user-select: none;
 }
+
+.pde-inline-err { color: #b91c1c; font-size: 12px; margin: 4px 0 0; }
+.pde-pop-actions { display: flex; gap: 6px; justify-content: flex-end; margin-top: 6px; }
+.pde-bubble-link { display: flex; gap: 4px; align-items: center; }
+.pde-bubble-link input { width: 180px; padding: 2px 6px; }
+.pde-color-clear { width: 100%; margin-top: 4px; font-size: 11px; padding: 3px 6px; cursor: pointer; }
+.pde-img-actions { display: flex; gap: 6px; align-items: center; justify-content: space-between; margin-top: 6px; }
+.pde-img-align { display: inline-flex; gap: 2px; }
+.pde-rich-pop { display: flex; flex-direction: column; gap: 6px; padding: 8px; min-width: 220px; max-width: 360px; }
+.pde-rich-pop label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.pde-rich-pop textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; min-height: 110px; }
+.pde-hf-dialog { position: fixed; top: 80px; left: 50%; transform: translateX(-50%); z-index: 40; min-width: 380px; max-width: 92vw; }
+.pde-hf-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.pde-tpl-head { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; padding: 2px 8px; background: color-mix(in srgb, var(--pde-color-accent, #3659e3) 12%, transparent); border-radius: 4px 4px 0 0; cursor: pointer; user-select: none; }
+.pde-tpl-label { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; padding: 1px 8px; opacity: 0.7; }
+.pde-conditional, .pde-loop { border: 1px dashed var(--pde-color-border); border-radius: 4px; margin: 0.6em 0; padding: 0 0 6px; }
+.pde-conditional-body, .pde-conditional-else, .pde-loop-body, .pde-loop-empty { padding: 4px 8px; }
+.pde-footnotes { margin-top: 2em; padding-top: 0.8em; border-top: 1px solid var(--pde-color-border); font-size: 0.88em; opacity: 0.85; }
+.pde-footnotes ol { margin: 0; padding-left: 1.4em; }
+.pde-footnote-mark { font-weight: 600; margin-right: 4px; }
+.pde-footnote-ref { cursor: pointer; color: var(--pde-color-accent, #3659e3); }
+.pde-code-block { cursor: pointer; }
+.pde-section-break { cursor: pointer; }
+.pde-toc { cursor: pointer; }

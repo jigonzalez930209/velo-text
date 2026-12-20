@@ -129,9 +129,9 @@ test("coverage90: table-select helpers", () => {
   const picks = rectPicks({ row: 1, col: 1 }, { row: 0, col: 0 });
   assert(picks.length === 4);
   const cols = expandDrag(table, { row: 0, col: 0 }, { row: 0, col: 1 });
-  assert(cols.length === 4);
+  assert(cols.length === 2);
   const rows = expandDrag(table, { row: 0, col: 0 }, { row: 1, col: 0 });
-  assert(rows.length === 4);
+  assert(rows.length === 2);
   const rect = expandDrag(table, { row: 0, col: 0 }, { row: 1, col: 1 });
   assert(rect.length === 4);
   paintCellClasses(table, [{ row: 0, col: 0 }], { row: 1, col: 1 });

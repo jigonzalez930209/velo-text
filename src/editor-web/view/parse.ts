@@ -28,6 +28,20 @@ const ATOMIC_BLOCKS = new Set(["code-block", "section-break", "table-of-contents
 
 /** Every block of the document being re-parsed, by id (set by domToAst). */
 let previousBlocks: Map<string, BlockNode> | null = null;
+/** Track emitted block IDs during a single domToAst pass so Enter splits never duplicate IDs. */
+let seenBlockIds: Set<string> | null = null;
+
+function uniqueBlockId(el: HTMLElement, idGen: IdGenerator): string {
+  const raw = nodeId(el, idGen);
+  if (!seenBlockIds) return raw;
+  if (!seenBlockIds.has(raw)) {
+    seenBlockIds.add(raw);
+    return raw;
+  }
+  const fresh = idGen.next();
+  seenBlockIds.add(fresh);
+  return fresh;
+}
 
 function collectBlocks(nodes: unknown, out: Map<string, BlockNode>): void {
   if (Array.isArray(nodes)) {
@@ -36,18 +50,71 @@ function collectBlocks(nodes: unknown, out: Map<string, BlockNode>): void {
   }
   if (!nodes || typeof nodes !== "object") return;
   const o = nodes as Record<string, unknown>;
-  if (typeof o.type === "string" && typeof o.id === "string" && ATOMIC_BLOCKS.has(o.type)) out.set(o.id, o as unknown as BlockNode);
+  if (typeof o.type === "string" && typeof o.id === "string" && (ATOMIC_BLOCKS.has(o.type) || o.type === "paragraph" || o.type === "table")) {
+    out.set(o.id, o as unknown as BlockNode);
+  }
   for (const v of Object.values(o)) if (v && typeof v === "object") collectBlocks(v, out);
 }
 
 export function parseBlockEl(el: HTMLElement, idGen: IdGenerator): BlockNode | null {
   const tag = el.tagName.toUpperCase();
   const ntype = el.getAttribute("data-node-type");
-  const id = nodeId(el, idGen);
+  const rawId = el.getAttribute("data-node-id") ?? "";
+  const id = uniqueBlockId(el, idGen);
 
   if (ntype && ATOMIC_BLOCKS.has(ntype)) {
-    const kept = previousBlocks?.get(el.getAttribute("data-node-id") ?? "");
-    return kept ? (JSON.parse(JSON.stringify(kept)) as BlockNode) : null;
+    const kept = previousBlocks?.get(rawId);
+    if (ntype === "conditional" && el.querySelector(":scope > .pde-conditional-body")) {
+      const bodyEl = el.querySelector(":scope > .pde-conditional-body") as HTMLElement;
+      const elseEl = el.querySelector(":scope > .pde-conditional-else") as HTMLElement | null;
+      const children: BlockNode[] = [];
+      for (const c of Array.from(bodyEl.children)) {
+        const b = parseBlockEl(c as HTMLElement, idGen);
+        if (b) children.push(b);
+      }
+      const elseChildren: BlockNode[] = [];
+      if (elseEl) {
+        for (const c of Array.from(elseEl.children)) {
+          const b = parseBlockEl(c as HTMLElement, idGen);
+          if (b) elseChildren.push(b);
+        }
+      }
+      const expr = el.getAttribute("data-expression") ?? (kept?.type === "conditional" ? kept.expression : "");
+      return {
+        type: "conditional",
+        id,
+        expression: expr,
+        children: children.length ? children : [{ type: "paragraph", id: `${id}_p`, children: [{ type: "text", id: `${id}_t0`, text: "" }] }],
+        ...(elseChildren.length ? { elseChildren } : {}),
+      };
+    }
+    if (ntype === "loop" && el.querySelector(":scope > .pde-loop-body")) {
+      const bodyEl = el.querySelector(":scope > .pde-loop-body") as HTMLElement;
+      const emptyEl = el.querySelector(":scope > .pde-loop-empty") as HTMLElement | null;
+      const children: BlockNode[] = [];
+      for (const c of Array.from(bodyEl.children)) {
+        const b = parseBlockEl(c as HTMLElement, idGen);
+        if (b) children.push(b);
+      }
+      const emptyChildren: BlockNode[] = [];
+      if (emptyEl) {
+        for (const c of Array.from(emptyEl.children)) {
+          const b = parseBlockEl(c as HTMLElement, idGen);
+          if (b) emptyChildren.push(b);
+        }
+      }
+      const path = el.getAttribute("data-path") ?? (kept?.type === "loop" ? kept.path : "");
+      const alias = el.getAttribute("data-alias") ?? (kept?.type === "loop" ? kept.alias : "item");
+      return {
+        type: "loop",
+        id,
+        path,
+        alias,
+        children: children.length ? children : [{ type: "paragraph", id: `${id}_p`, children: [{ type: "text", id: `${id}_t0`, text: "" }] }],
+        ...(emptyChildren.length ? { emptyChildren } : {}),
+      };
+    }
+    return kept ? ({ ...(JSON.parse(JSON.stringify(kept)) as BlockNode), id }) : null;
   }
   if (ntype === "callout" || tag === "ASIDE") {
     const titleEl = el.querySelector(":scope > [data-callout-title]");
@@ -64,13 +131,16 @@ export function parseBlockEl(el: HTMLElement, idGen: IdGenerator): BlockNode | n
     return { type: "callout", id, variant, ...(title ? { title } : {}), children };
   }
   if (ntype === "page-break") return { type: "page-break", id };
-  if (ntype === "equation-block") return { type: "equation-block", id, latex: el.getAttribute("data-latex") ?? "" };
+  if (ntype === "equation-block") {
+    const label = el.getAttribute("data-label") || "";
+    return { type: "equation-block", id, latex: el.getAttribute("data-latex") ?? "", ...(label ? { label } : {}) };
+  }
   if (ntype === "columns") {
     const cols = [];
     for (const child of Array.from(el.children)) {
       const colEl = child as HTMLElement;
       if (!colEl.classList.contains("pde-column")) continue;
-      const colId = nodeId(colEl, idGen);
+      const colId = uniqueBlockId(colEl, idGen);
       const blocks: BlockNode[] = [];
       for (const bEl of Array.from(colEl.children)) {
         const b = parseBlockEl(bEl as HTMLElement, idGen);
@@ -82,10 +152,14 @@ export function parseBlockEl(el: HTMLElement, idGen: IdGenerator): BlockNode | n
       const vAlign = vaRaw === "middle" || vaRaw === "bottom" ? vaRaw as "middle" | "bottom" : undefined;
       cols.push({ id: colId, blocks, ...(widthPct ? { widthPct } : {}), ...(vAlign ? { vAlign } : {}) });
     }
-    return { type: "columns", id, columns: cols };
+    const gapAttr = el.getAttribute("data-gap-um");
+    const gapUm = gapAttr !== null && gapAttr !== "" ? Number(gapAttr) : undefined;
+    return { type: "columns", id, columns: cols, ...(gapUm !== undefined && Number.isFinite(gapUm) ? { gapUm } : {}) };
   }
   // Inline atomic nodes appearing as direct container children get wrapped in a paragraph
   if (ntype === "variable") {
+    const vt = el.getAttribute("data-value-type");
+    const valueType = (["string", "number", "boolean", "date", "image", "unknown"] as const).find((v) => v === vt) ?? "unknown";
     return {
       type: "paragraph",
       id: `${id}_w`,
@@ -94,7 +168,7 @@ export function parseBlockEl(el: HTMLElement, idGen: IdGenerator): BlockNode | n
         id,
         path: el.getAttribute("data-path") ?? "",
         source: el.getAttribute("data-source") ?? el.textContent ?? "",
-        valueType: "unknown",
+        valueType,
       }],
     };
   }
@@ -113,10 +187,14 @@ export function parseBlockEl(el: HTMLElement, idGen: IdGenerator): BlockNode | n
     return { type: "image", id, assetId, alt, ...(title ? { title } : {}), ...(wUm ? { widthUm: wUm } : {}), ...(hUm ? { heightUm: hUm } : {}), ...(align ? { align } : {}) };
   }
   if (/^H[1-6]$/.test(tag)) {
-    return { type: "heading", id, level: Number(tag[1]) as 1 | 2 | 3 | 4 | 5 | 6, children: parseInlines(el, idGen, {}, id) };
+    const alignRaw = (el as HTMLElement).style?.textAlign;
+    const align = alignRaw && alignRaw !== "left" ? (alignRaw as "left" | "center" | "right" | "justify") : undefined;
+    return { type: "heading", id, level: Number(tag[1]) as 1 | 2 | 3 | 4 | 5 | 6, children: parseInlines(el, idGen, {}, id), ...(align ? { align } : {}) };
   }
   if (tag === "BLOCKQUOTE") {
-    return { type: "quote", id, children: parseInlines(el, idGen, {}, id) };
+    const alignRaw = (el as HTMLElement).style?.textAlign;
+    const align = alignRaw && alignRaw !== "left" ? (alignRaw as "left" | "center" | "right" | "justify") : undefined;
+    return { type: "quote", id, children: parseInlines(el, idGen, {}, id), ...(align ? { align } : {}) };
   }
   if (tag === "UL" || tag === "OL") {
     const kind = tag === "UL" ? "unordered" : "ordered";
@@ -126,8 +204,10 @@ export function parseBlockEl(el: HTMLElement, idGen: IdGenerator): BlockNode | n
       const liEl = li as HTMLElement;
       const nested = Array.from(liEl.children).find((c) => c.tagName.toUpperCase() === "UL" || c.tagName.toUpperCase() === "OL") as HTMLElement | undefined;
       const contentEl = liEl.cloneNode(true) as HTMLElement;
-      if (nested) (nested as HTMLElement).remove();
-      const liId = nodeId(liEl, idGen);
+      // Remove the nested list from the CLONE, never from the live DOM element.
+      const nestedClone = Array.from(contentEl.children).find((c) => c.tagName.toUpperCase() === "UL" || c.tagName.toUpperCase() === "OL");
+      if (nestedClone) nestedClone.remove();
+      const liId = uniqueBlockId(liEl, idGen);
       // Task items: the checkbox carries the state, not the text.
       const box = liEl.querySelector(":scope > input.pde-task-checkbox") as HTMLInputElement | null;
       contentEl.querySelector(":scope > input.pde-task-checkbox")?.remove();
@@ -156,7 +236,9 @@ export function parseBlockEl(el: HTMLElement, idGen: IdGenerator): BlockNode | n
   if (onlyBr) children.push({ type: "text", id: `${id}_t0`, text: "" });
   const indentRaw = el.getAttribute("data-indent-level") || (style?.paddingLeft ? String(Math.round(parseFloat(style.paddingLeft) / 24)) : "");
   const indentLevel = Number(indentRaw) || undefined;
-  return { type: "paragraph", id, children, ...(align ? { align } : {}), ...(indentLevel ? { indentLevel } : {}) };
+  const prevP = rawId ? previousBlocks?.get(rawId) : undefined;
+  const prevStyle = prevP?.type === "paragraph" && prevP.style ? (JSON.parse(JSON.stringify(prevP.style)) as Record<string, unknown>) : undefined;
+  return { type: "paragraph", id, children, ...(align ? { align } : {}), ...(indentLevel ? { indentLevel } : {}), ...(prevStyle ? { style: prevStyle as never } : {}) };
 }
 
 function parseTable(el: HTMLElement, idGen: IdGenerator): TableNode {
@@ -221,7 +303,6 @@ function parseTable(el: HTMLElement, idGen: IdGenerator): TableNode {
             const b = parseBlockEl(childEl, idGen);
             if (b) blocks.push(b);
           } else {
-            textAcc.push(...Array.from(childEl.childNodes).filter((n) => n.nodeType === Node.TEXT_NODE) as Text[]);
             textAcc.push(childEl as unknown as Text);
           }
         }
@@ -246,7 +327,17 @@ function parseTable(el: HTMLElement, idGen: IdGenerator): TableNode {
   }
 
   const style = tableStyleFromEl(el);
-  return { type: "table", id, columns, rows, ...(style ? { style } : {}) };
+  const rawTblId = el.getAttribute("data-node-id") ?? "";
+  let repeat: TableNode["repeat"] = undefined;
+  const repeatAttr = el.getAttribute("data-repeat");
+  if (repeatAttr) {
+    try { repeat = JSON.parse(repeatAttr) as TableNode["repeat"]; } catch { repeat = undefined; }
+  }
+  if (!repeat && rawTblId) {
+    const prevT = previousBlocks?.get(rawTblId);
+    if (prevT?.type === "table" && prevT.repeat) repeat = JSON.parse(JSON.stringify(prevT.repeat)) as TableNode["repeat"];
+  }
+  return { type: "table", id, columns, rows, ...(style ? { style } : {}), ...(repeat ? { repeat } : {}) };
 }
 
 function tableStyleFromEl(el: HTMLElement): TableStyle | undefined {
@@ -269,13 +360,15 @@ function tableStyleFromEl(el: HTMLElement): TableStyle | undefined {
  * Parse the whole editor container into a PortableDocument.
  * Preserves ids from data-node-id; keeps document metadata/envelope from `prev`.
  */
-const UI_OVERLAY_CLASSES = ["pde-block-handle", "pde-block-menu", "pde-image-resize", "pde-col-resize", "pde-table-menu"];
+const UI_OVERLAY_CLASSES = ["pde-block-handle", "pde-block-menu", "pde-image-resize", "pde-col-resize", "pde-table-menu", "pde-footnotes"];
 
 export function domToAst(container: HTMLElement, prev: PortableDocument, idGen: IdGenerator): PortableDocument {
   const doc: PortableDocument = JSON.parse(JSON.stringify(prev));
   doc.root.children = [];
   const before = previousBlocks;
+  const beforeSeen = seenBlockIds;
   previousBlocks = new Map();
+  seenBlockIds = new Set();
   collectBlocks(prev.root.children, previousBlocks);
   try {
     for (const el of Array.from(container.children)) {
@@ -287,6 +380,7 @@ export function domToAst(container: HTMLElement, prev: PortableDocument, idGen: 
     }
   } finally {
     previousBlocks = before;
+    seenBlockIds = beforeSeen;
   }
   return doc;
 }

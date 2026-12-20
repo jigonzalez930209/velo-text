@@ -2,7 +2,7 @@ import type { BlockNode, InlineNode, PortableDocument } from "../../core/model/t
 
 export interface OutlineEntry {
   id: string;
-  level: 1 | 2 | 3;
+  level: 1 | 2 | 3 | 4 | 5 | 6;
   text: string;
 }
 
@@ -17,12 +17,20 @@ function inlineText(nodes: InlineNode[]): string {
 
 function walk(blocks: BlockNode[], out: OutlineEntry[]): void {
   for (const b of blocks) {
-    if (b.type === "heading" && b.level <= 3) {
-      out.push({ id: b.id, level: b.level as 1 | 2 | 3, text: inlineText(b.children).trim() || "Untitled" });
+    if (b.type === "heading") {
+      out.push({ id: b.id, level: b.level, text: inlineText(b.children).trim() || "Untitled" });
     } else if (b.type === "table") {
       for (const row of b.rows) for (const cell of row.cells) walk(cell.blocks, out);
     } else if (b.type === "columns") {
       for (const col of b.columns) walk(col.blocks, out);
+    } else if (b.type === "callout") {
+      walk(b.children ?? [], out);
+    } else if (b.type === "conditional") {
+      walk(b.children ?? [], out);
+      if (b.elseChildren) walk(b.elseChildren, out);
+    } else if (b.type === "loop") {
+      walk(b.children ?? [], out);
+      if (b.emptyChildren) walk(b.emptyChildren, out);
     }
   }
 }

@@ -7,12 +7,33 @@
 import { sniffImage } from "../../assets/sniff/index.js";
 import { validateImageBytes } from "../images/index.js";
 
-const ALLOWED_TAGS = new Set(["p", "h1", "h2", "h3", "blockquote", "ul", "ol", "li", "strong", "em", "u", "s", "code", "a", "br", "table", "tr", "td", "th", "thead", "tbody", "span", "b", "i"]);
+const ALLOWED_TAGS = new Set([
+  "p", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "pre", "ul", "ol", "li",
+  "strong", "em", "u", "s", "del", "code", "a", "br", "hr", "aside", "sup", "sub",
+  "figure", "figcaption", "img", "table", "tr", "td", "th", "thead", "tbody", "colgroup", "col",
+  "span", "b", "i", "div",
+]);
 const ALLOWED_ATTRS: Record<string, Set<string>> = {
   a: new Set(["href", "title"]),
   td: new Set(["colspan", "rowspan"]),
   th: new Set(["colspan", "rowspan"]),
+  img: new Set(["src", "alt", "width", "height"]),
 };
+const ALLOWED_STYLES = new Set(["color", "background-color", "background", "font-size", "font-family", "text-align"]);
+
+function filterSafeStyle(raw: string): string {
+  const safe: string[] = [];
+  for (const decl of raw.split(";")) {
+    const idx = decl.indexOf(":");
+    if (idx < 0) continue;
+    const prop = decl.slice(0, idx).trim().toLowerCase();
+    const val = decl.slice(idx + 1).trim();
+    if (!ALLOWED_STYLES.has(prop)) continue;
+    if (/expression|javascript:|url\(/i.test(val)) continue;
+    safe.push(`${prop}:${val}`);
+  }
+  return safe.join(";");
+}
 
 export const PASTE_LIMIT_BYTES = 1_000_000; // 1 MB per roadmap 13.4
 export const PASTE_LIMIT_TEXT = 500_000; // characters
@@ -48,10 +69,13 @@ export function handlePaste(data: PasteData): PasteResult {
     data.html = data.html.slice(0, PASTE_LIMIT_BYTES);
   }
 
-  // Internal fragment takes precedence (lossless)
+  // Internal fragment takes precedence (lossless HTML snippet from same editor)
   if (data.internalFragment) {
     try {
-      JSON.parse(data.internalFragment);
+      const parsed = JSON.parse(data.internalFragment) as { html?: string; text?: string };
+      if (parsed && typeof parsed.html === "string") {
+        return { sanitizedHtml: parsed.html, plainText: parsed.text ?? "", diagnostics, isInternal: true, images: [] };
+      }
       return { sanitizedHtml: "", plainText: "", diagnostics, isInternal: true, images: [] };
     } catch {
       diagnostics.push({ code: "invalid-internal-fragment", message: "Invalid internal fragment" });
@@ -124,9 +148,21 @@ export function sanitizePastedHtml(html: string): string {
             }
             // Filter attributes
             for (const attr of [...child.attributes]) {
+              const name = attr.name.toLowerCase();
+              const val = attr.value.toLowerCase();
+              if (name === "style") {
+                const filtered = filterSafeStyle(attr.value);
+                if (filtered) child.setAttribute("style", filtered);
+                else child.removeAttribute("style");
+                continue;
+              }
+              if (name === "src" && !(val.startsWith("https://") || val.startsWith("http://") || val.startsWith("data:image/") || val.startsWith("blob:"))) {
+                child.removeAttribute(attr.name);
+                continue;
+              }
               const allowed = ALLOWED_ATTRS[tag];
-              if (!allowed || !allowed.has(attr.name.toLowerCase())) child.removeAttribute(attr.name);
-              if (attr.value.toLowerCase().startsWith("javascript:")) child.removeAttribute(attr.name);
+              if (!allowed || !allowed.has(name)) child.removeAttribute(attr.name);
+              if (val.startsWith("javascript:")) child.removeAttribute(attr.name);
             }
             walk(child);
           }

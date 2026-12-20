@@ -14,6 +14,15 @@ export function findColumnsNode(s: EditorState, id: string): ColumnsNode | null 
         for (const c of b.columns) walk(c.blocks);
       }
       if (b.type === "table") for (const row of b.rows) for (const cell of row.cells) walk(cell.blocks);
+      if (b.type === "callout") walk(b.children ?? []);
+      if (b.type === "conditional") {
+        walk(b.children ?? []);
+        if (b.elseChildren) walk(b.elseChildren);
+      }
+      if (b.type === "loop") {
+        walk(b.children ?? []);
+        if (b.emptyChildren) walk(b.emptyChildren);
+      }
     }
   };
   walk(s.getDoc().root.children);

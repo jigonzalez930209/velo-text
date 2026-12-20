@@ -125,16 +125,16 @@ function unwrapFontFamilyInRange(range: Range): void {
   }
 }
 
-export function setColor(s: EditorState, color: string): void {
-  wrapTextMark(s, (el) => { el.style.color = snapOfficeHex(color); });
+export function setColor(s: EditorState, color: string, savedSel?: SavedTextSelection | null): void {
+  wrapTextMark(s, (el) => { el.style.color = color ? snapOfficeHex(color) : ""; }, savedSel);
 }
 
-export function setHighlight(s: EditorState, color: string): void {
-  wrapTextMark(s, (el) => { el.style.backgroundColor = snapOfficeHex(color); });
+export function setHighlight(s: EditorState, color: string, savedSel?: SavedTextSelection | null): void {
+  wrapTextMark(s, (el) => { el.style.backgroundColor = color ? snapOfficeHex(color) : ""; }, savedSel);
 }
 
-function wrapTextMark(s: EditorState, apply: (el: HTMLElement) => void): void {
-  const saved = captureTextSelection(s) ?? captureCollapsedBlockText(s, s.currentBlockEl());
+function wrapTextMark(s: EditorState, apply: (el: HTMLElement) => void, savedSel?: SavedTextSelection | null): void {
+  const saved = savedSel ?? captureTextSelection(s) ?? captureCollapsedBlockText(s, s.currentBlockEl());
   if (!saved) return;
   s.container.focus();
   const range = restoreTextSelection(s, saved);
@@ -203,6 +203,38 @@ export function setFontSizePt(s: EditorState, pt: number, savedSel?: SavedTextSe
 }
 
 export function indent(s: EditorState, delta: number): void {
+  const sel = s.selection();
+  const anchor = sel?.anchorNode as Node | null;
+  const anchorEl = anchor?.nodeType === Node.TEXT_NODE ? anchor.parentElement : (anchor as HTMLElement | null);
+  const li = anchorEl?.closest?.("li") as HTMLElement | null;
+  if (li && s.container.contains(li)) {
+    if (delta > 0) {
+      const prev = li.previousElementSibling as HTMLElement | null;
+      if (prev && prev.tagName === "LI") {
+        const parentList = li.parentElement;
+        const listTag = parentList?.tagName === "OL" ? "ol" : "ul";
+        let sub = Array.from(prev.children).find((c) => c.tagName === "UL" || c.tagName === "OL") as HTMLElement | undefined;
+        if (!sub) {
+          sub = s.ownerDoc.createElement(listTag);
+          sub.setAttribute("data-node-id", s.idGen.next());
+          sub.setAttribute("data-node-type", "list");
+          prev.appendChild(sub);
+        }
+        sub.appendChild(li);
+        s.syncFromDom(false);
+      }
+    } else if (delta < 0) {
+      const subList = li.parentElement;
+      const parentLi = subList?.parentElement;
+      const grandList = parentLi?.parentElement;
+      if (subList && parentLi && parentLi.tagName === "LI" && grandList && (grandList.tagName === "UL" || grandList.tagName === "OL")) {
+        grandList.insertBefore(li, parentLi.nextSibling);
+        if (!subList.querySelector("li")) subList.remove();
+        s.syncFromDom(false);
+      }
+    }
+    return;
+  }
   const el = s.currentBlockEl();
   if (!el || el.tagName !== "P") return;
   const cur = Number(el.getAttribute("data-indent-level") || "0");

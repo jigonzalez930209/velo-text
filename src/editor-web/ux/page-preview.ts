@@ -74,7 +74,8 @@ export function keepBlocksOnPage(
     const h = el.offsetHeight;
     if (h <= 0) continue;
     const inCycle = ((top % cycle) + cycle) % cycle;
-    const isBreak = el.getAttribute("data-node-type") === "page-break";
+    const nt = el.getAttribute("data-node-type");
+    const isBreak = nt === "page-break" || nt === "section-break";
     if (isBreak) {
       const rest = pageH - inCycle;
       const push = Math.max(0, rest + gap);

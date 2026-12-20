@@ -3,7 +3,8 @@
  * Insert/delete rows and columns, spans, Tab/Shift+Tab navigation, cell selection.
  * All operations are pure and return a new document; they do not mutate the input.
  */
-import type { PortableDocument, TableNode, TableRow, TableCell } from "../../core/model/types.js";
+import { buildGrid, cellRect, deleteGridColumns, deleteGridRows, insertGridColumn, insertGridRow, mergeRect, splitSpan } from "../../core/model/table-grid.js";
+import type { PortableDocument, TableNode, TableCell } from "../../core/model/types.js";
 
 function clone<T>(v: T): T {
   return JSON.parse(JSON.stringify(v));
@@ -33,13 +34,18 @@ export function insertRowAfter(doc: PortableDocument, tableId: string, rowIndex:
   if (!table) throw new Error(`table ${tableId} not found`);
   const template = table.rows[rowIndex];
   if (!template) throw new Error("row not found");
-  const newRow: TableRow = clone(template);
-  newRow.id = `${template.id}_copy_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-  for (const cell of newRow.cells) {
-    cell.id = `${cell.id}_c_${Math.random().toString(36).slice(2, 4)}`;
-    for (const b of cell.blocks) (b as { id: string }).id = `${(b as { id: string }).id}_c`;
-  }
-  table.rows.splice(rowIndex + 1, 0, newRow);
+  const uid = (): string => `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  insertGridRow(
+    table,
+    rowIndex + 1,
+    () => ({ id: `${template.id}_copy_${uid()}`, ...(template.heightUm ? { heightUm: template.heightUm } : {}), cells: [] }),
+    () => ({
+      id: `cell_${uid()}`,
+      colSpan: 1,
+      rowSpan: 1,
+      blocks: [{ type: "paragraph", id: `p_${uid()}`, children: [{ type: "text", id: `t_${uid()}`, text: "" }] } as unknown as TableCell["blocks"][number]],
+    }),
+  );
   return copy;
 }
 
@@ -48,7 +54,7 @@ export function deleteRow(doc: PortableDocument, tableId: string, rowIndex: numb
   const table = findTable(copy, tableId);
   if (!table) throw new Error(`table ${tableId} not found`);
   if (table.rows.length <= 1) throw new Error("cannot delete last row");
-  table.rows.splice(rowIndex, 1);
+  deleteGridRows(table, [rowIndex]);
   return copy;
 }
 
@@ -56,17 +62,18 @@ export function insertColumnAfter(doc: PortableDocument, tableId: string, colInd
   const copy: PortableDocument = clone(doc);
   const table = findTable(copy, tableId);
   if (!table) throw new Error(`table ${tableId} not found`);
-  const newColId = `col_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-  table.columns.splice(colIndex + 1, 0, { id: newColId, widthUm: 40000 });
-  for (const row of table.rows) {
-    const newCell: TableCell = {
-      id: `cell_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+  const uid = (): string => `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  insertGridColumn(
+    table,
+    colIndex + 1,
+    () => ({
+      id: `cell_${uid()}`,
       colSpan: 1,
       rowSpan: 1,
-      blocks: [{ type: "paragraph", id: `p_${Date.now()}`, children: [{ type: "text", id: `t_${Date.now()}`, text: "" }] } as unknown as TableCell["blocks"][number]],
-    };
-    row.cells.splice(colIndex + 1, 0, newCell);
-  }
+      blocks: [{ type: "paragraph", id: `p_${uid()}`, children: [{ type: "text", id: `t_${uid()}`, text: "" }] } as unknown as TableCell["blocks"][number]],
+    }),
+    () => ({ id: `col_${uid()}`, widthUm: 40000 }),
+  );
   return copy;
 }
 
@@ -75,39 +82,52 @@ export function deleteColumn(doc: PortableDocument, tableId: string, colIndex: n
   const table = findTable(copy, tableId);
   if (!table) throw new Error(`table ${tableId} not found`);
   if (table.columns.length <= 1) throw new Error("cannot delete last column");
-  table.columns.splice(colIndex, 1);
-  for (const row of table.rows) row.cells.splice(colIndex, 1);
+  deleteGridColumns(table, [colIndex]);
   return copy;
 }
 
 /**
- * Tab navigation: given current cell coordinates, return next cell.
- * Wraps to next row; at end of table creates a new row (common UX).
+ * Tab navigation: given current grid coordinates, return next distinct cell
+ * in reading order (span-aware). Returns null at table edges.
  */
 export function getNextCell(table: TableNode, rowIdx: number, colIdx: number, direction: "forward" | "backward" = "forward"): { row: number; col: number; wrap: boolean } | null {
   const colCount = table.columns.length;
   const rowCount = table.rows.length;
-  if (direction === "forward") {
-    let nc = colIdx + 1;
-    let nr = rowIdx;
-    let wrap = false;
-    if (nc >= colCount) {
-      nc = 0;
-      nr++;
-      wrap = true;
+  if (!colCount || !rowCount) return null;
+  const hasCells = table.rows.every((r) => Array.isArray(r.cells));
+  if (!hasCells) {
+    if (direction === "forward") {
+      let nc = colIdx + 1, nr = rowIdx, wrap = false;
+      if (nc >= colCount) { nc = 0; nr++; wrap = true; }
+      return nr >= rowCount ? null : { row: nr, col: nc, wrap };
     }
-    if (nr >= rowCount) return null; // would create new row
-    return { row: nr, col: nc, wrap };
-  } else {
-    let nc = colIdx - 1;
-    let nr = rowIdx;
-    if (nc < 0) {
-      nc = colCount - 1;
-      nr--;
-    }
-    if (nr < 0) return null;
-    return { row: nr, col: nc, wrap: false };
+    let nc = colIdx - 1, nr = rowIdx;
+    if (nc < 0) { nc = colCount - 1; nr--; }
+    return nr < 0 ? null : { row: nr, col: nc, wrap: false };
   }
+  const grid = buildGrid(table);
+  const order: Array<{ row: number; col: number }> = [];
+  const seen = new Set<TableCell>();
+  for (let r = 0; r < rowCount; r++) {
+    for (let c = 0; c < colCount; c++) {
+      const slot = grid[r]?.[c];
+      if (!slot || seen.has(slot.cell)) continue;
+      seen.add(slot.cell);
+      order.push({ row: slot.originRow, col: slot.originCol });
+    }
+  }
+  const curSlot = grid[rowIdx]?.[colIdx];
+  const curIdx = curSlot
+    ? order.findIndex((p) => p.row === curSlot.originRow && p.col === curSlot.originCol)
+    : -1;
+  if (direction === "forward") {
+    const next = curIdx >= 0 ? order[curIdx + 1] : order.find((p) => p.row > rowIdx || (p.row === rowIdx && p.col > colIdx));
+    if (!next) return null;
+    return { row: next.row, col: next.col, wrap: next.row !== rowIdx };
+  }
+  const prev = curIdx >= 0 ? order[curIdx - 1] : [...order].reverse().find((p) => p.row < rowIdx || (p.row === rowIdx && p.col < colIdx));
+  if (!prev) return null;
+  return { row: prev.row, col: prev.col, wrap: false };
 }
 
 /**
@@ -145,16 +165,32 @@ export function extendCellSelection(sel: CellSelection, row: number, col: number
 }
 
 /**
- * Update colSpan/rowSpan — validates no overlap.
+ * Update colSpan/rowSpan cleanly using grid merge/split helpers.
  */
 export function setCellSpan(doc: PortableDocument, tableId: string, rowIdx: number, colIdx: number, colSpan: number, rowSpan: number): PortableDocument {
   const copy: PortableDocument = clone(doc);
   const table = findTable(copy, tableId);
   if (!table) throw new Error(`table ${tableId} not found`);
-  const cell = table.rows[rowIdx]?.cells[colIdx];
-  if (!cell) throw new Error("cell not found");
+  const rect = cellRect(table, rowIdx, colIdx);
+  if (!rect) throw new Error("cell not found");
   if (colSpan < 1 || rowSpan < 1) throw new Error("span must be >=1");
-  cell.colSpan = colSpan;
-  cell.rowSpan = rowSpan;
+  const r1 = rect.r0 + rowSpan - 1;
+  const c1 = rect.c0 + colSpan - 1;
+  if (r1 >= table.rows.length || c1 >= table.columns.length) throw new Error("span exceeds table bounds");
+  const uid = (): string => `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const makeCell = (): TableCell => ({
+    id: `cell_${uid()}`,
+    colSpan: 1,
+    rowSpan: 1,
+    blocks: [{ type: "paragraph", id: `p_${uid()}`, children: [{ type: "text", id: `t_${uid()}`, text: "" }] } as unknown as TableCell["blocks"][number]],
+  });
+  if (colSpan === 1 && rowSpan === 1) {
+    splitSpan(table, rowIdx, colIdx, makeCell);
+  } else {
+    if ((table.rows[rowIdx]!.cells[colIdx]!.colSpan || 1) > 1 || (table.rows[rowIdx]!.cells[colIdx]!.rowSpan || 1) > 1) {
+      splitSpan(table, rowIdx, colIdx, makeCell);
+    }
+    mergeRect(table, { r0: rect.r0, c0: rect.c0, r1, c1 });
+  }
   return copy;
 }

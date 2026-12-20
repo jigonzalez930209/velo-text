@@ -53,12 +53,14 @@ export function parseInlines(root: HTMLElement, idGen: IdGenerator, marks: TextM
     const tag = el.tagName.toUpperCase();
     const ntype = el.getAttribute("data-node-type");
     if (ntype === "variable") {
+      const vt = el.getAttribute("data-value-type");
+      const valueType = (["string", "number", "boolean", "date", "image", "unknown"] as const).find((v) => v === vt) ?? "unknown";
       out.push({
         type: "variable",
         id: nodeId(el, idGen),
         path: el.getAttribute("data-path") ?? "",
         source: el.getAttribute("data-source") ?? el.textContent ?? "",
-        valueType: "unknown",
+        valueType,
         ...(Object.keys(m).length ? { marks: { ...m } } : {}),
         ...(el.getAttribute("data-format") ? { format: el.getAttribute("data-format")! } : {}),
         ...(el.getAttribute("data-fallback") ? { fallback: el.getAttribute("data-fallback")! } : {}),
@@ -71,9 +73,25 @@ export function parseInlines(root: HTMLElement, idGen: IdGenerator, marks: TextM
     } else if (ntype === "link" || tag === "A") {
       // data-href keeps targets the view would not put in href (unsafe ones).
       const href = el.getAttribute("data-href") || el.getAttribute("href") || "#";
-      out.push({ type: "link", id: nodeId(el, idGen), href, children: parseInlines(el, idGen, m, baseId) as never });
+      const title = el.getAttribute("title") || "";
+      const linkId = nodeId(el, idGen);
+      out.push({
+        type: "link",
+        id: linkId,
+        href,
+        ...(title ? { title } : {}),
+        children: parseInlines(el, idGen, m, `${linkId}_l${ctx.counter++}`) as never,
+      });
     } else if (tag === "IMG") {
-      out.push({ type: "inline-image", id: nodeId(el, idGen), assetId: el.getAttribute("data-asset-id") ?? "" });
+      const wUm = Number(el.getAttribute("data-width-um")) || undefined;
+      const hUm = Number(el.getAttribute("data-height-um")) || undefined;
+      out.push({
+        type: "inline-image",
+        id: nodeId(el, idGen),
+        assetId: el.getAttribute("data-asset-id") ?? "",
+        ...(wUm ? { widthUm: wUm } : {}),
+        ...(hUm ? { heightUm: hUm } : {}),
+      });
     } else if (tag === "BR") {
       out.push({ type: "hard-break", id: nextInlineId(ctx, "br") });
     } else if (tag === "STRONG" || tag === "B") {

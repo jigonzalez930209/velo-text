@@ -1,8 +1,16 @@
-# Public API Report — velo-text v1.1.0
-Generated: 2026-12-19T11:01:17.955Z
+# Public API Report — velo-text v1.3.0
+Generated: 2026-12-20T21:18:01.519Z
 
 ## Exports from `src/public-api`
 - `COLUMN_PRESETS`
+- `CalloutBlock`
+- `CalloutBlockNode`
+- `CalloutVariant`
+- `CodeBlock`
+- `CodeBlockNode`
+- `CodeToken`
+- `ConditionalBlock`
+- `ConditionalBlockNode`
 - `DOCUMENT_FONTS`
 - `DocxWriter`
 - `Editor`
@@ -14,6 +22,8 @@ Generated: 2026-12-19T11:01:17.955Z
 - `History`
 - `IconName`
 - `IconOptions`
+- `ListItem`
+- `ListItemNode`
 - `MATH_PACKAGES`
 - `MAX_LATEX_LENGTH`
 - `OdtWriter`
@@ -21,8 +31,11 @@ Generated: 2026-12-19T11:01:17.955Z
 - `PdfDiag`
 - `PdfWriter`
 - `PluginDef`
+- `SupportedCodeLanguage`
+- `THEME_COLORS`
 - `ThemeName`
 - `ThemeTokens`
+- `TokenKind`
 - `XmlWriter`
 - `ZipWriter`
 - `allThemesCss`
@@ -56,6 +69,7 @@ Generated: 2026-12-19T11:01:17.955Z
 - `documentFontsLoaded`
 - `ensureDocumentFonts`
 - `equationCss`
+- `evaluateExpression`
 - `exportDocument`
 - `exportPdf`
 - `findTextHits`
@@ -66,6 +80,7 @@ Generated: 2026-12-19T11:01:17.955Z
 - `getIconSvg`
 - `getNodeTypePlugin`
 - `getPlugin`
+- `highlightCodeToHtml`
 - `iconCss`
 - `inspectVariables`
 - `intentToOperation`
@@ -112,6 +127,8 @@ Generated: 2026-12-19T11:01:17.955Z
 - `sniffImage`
 - `themeCss`
 - `themes`
+- `tokenizeCode`
+- `tokenizeLine`
 - `tokenizeVariablesInText`
 - `type MathRender`
 - `unregisterPlugin`

@@ -14,11 +14,21 @@ export function makeBlock(s: EditorState, type: InsertBlockType): BlockNode {
     case "heading1": return createHeading(idGen, 1, [createText(idGen, "")]);
     case "heading2": return createHeading(idGen, 2, [createText(idGen, "")]);
     case "heading3": return createHeading(idGen, 3, [createText(idGen, "")]);
+    case "heading4": return createHeading(idGen, 4, [createText(idGen, "")]);
+    case "heading5": return createHeading(idGen, 5, [createText(idGen, "")]);
+    case "heading6": return createHeading(idGen, 6, [createText(idGen, "")]);
     case "quote": return { type: "quote", id: idGen.next(), children: [createText(idGen, "")] };
     case "listUnordered": return { type: "list", id: idGen.next(), kind: "unordered", items: [{ id: idGen.next(), content: [createText(idGen, "")] }] };
     case "listOrdered": return { type: "list", id: idGen.next(), kind: "ordered", items: [{ id: idGen.next(), content: [createText(idGen, "")] }] };
+    case "taskList": return { type: "list", id: idGen.next(), kind: "unordered", items: [{ id: idGen.next(), checked: false, content: [createText(idGen, "")] }] };
     case "table": return createTable(idGen, 2, 2);
     case "equationBlock": return { type: "equation-block", id: idGen.next(), latex: "E = mc^2" };
+    case "codeBlock": return { type: "code-block", id: idGen.next(), code: "// code\n", language: "typescript", showLineNumbers: true, lineStart: 1 };
+    case "callout": return { type: "callout", id: idGen.next(), variant: "info", title: "Note", children: [createParagraph(idGen, [createText(idGen, "")])] };
+    case "tableOfContents": return { type: "table-of-contents", id: idGen.next(), maxDepth: 3, leaderStyle: "dots" };
+    case "sectionBreak": return { type: "section-break", id: idGen.next(), settings: { orientation: "landscape" } };
+    case "conditional": return { type: "conditional", id: idGen.next(), expression: "show", children: [createParagraph(idGen, [createText(idGen, "")])] };
+    case "loop": return { type: "loop", id: idGen.next(), path: "items", alias: "item", children: [createParagraph(idGen, [createText(idGen, "")])] };
     case "pageBreak": return { type: "page-break", id: idGen.next() };
     case "horizontalRule": return { type: "horizontal-rule", id: idGen.next() };
     case "columns": return createColumns(idGen, 2);
@@ -33,10 +43,30 @@ function exec(s: EditorState, cmd: string, value?: string): void {
 const MARK_CMDS: Record<string, string> = { bold: "bold", italic: "italic", underline: "underline", strike: "strikeThrough", code: "" };
 
 export function bindCommands(s: EditorState) {
-  function wrapSelection(tag: string): void {
+  function toggleTagWrap(tag: string): void {
     const sel = s.selection();
     if (!sel || sel.isCollapsed || sel.rangeCount === 0) return;
     const range = sel.getRangeAt(0);
+    const startEl = range.startContainer.nodeType === Node.TEXT_NODE
+      ? range.startContainer.parentElement
+      : (range.startContainer as HTMLElement | null);
+    const existing = startEl?.closest?.(tag) as HTMLElement | null;
+    if (existing && s.container.contains(existing) && existing.contains(range.endContainer)) {
+      const parent = existing.parentNode;
+      if (!parent) return;
+      const first = existing.firstChild;
+      const last = existing.lastChild;
+      while (existing.firstChild) parent.insertBefore(existing.firstChild, existing);
+      parent.removeChild(existing);
+      if (first && last) {
+        const r = s.ownerDoc.createRange();
+        r.setStartBefore(first);
+        r.setEndAfter(last);
+        sel.removeAllRanges();
+        sel.addRange(r);
+      }
+      return;
+    }
     const el = s.ownerDoc.createElement(tag);
     try { range.surroundContents(el); } catch {
       const frag = range.extractContents();
@@ -76,7 +106,7 @@ export function bindCommands(s: EditorState) {
       if (saved) restoreTextOffsets(s, saved);
       const cmd = MARK_CMDS[mark];
       if (cmd) exec(s, cmd);
-      else if (mark === "code") wrapSelection("code");
+      else if (mark === "code") toggleTagWrap("code");
       s.syncFromDom();
     },
     setHeading(level: number | null): void {
@@ -98,9 +128,18 @@ export function bindCommands(s: EditorState) {
       const target = alignTarget(s) ?? s.blockElements()[0] ?? null;
       if (!target) return;
       target.style.textAlign = align;
-      if (target.matches("td, th")) {
-        for (const inner of Array.from(target.querySelectorAll(":scope > p, :scope > h1, :scope > h2, :scope > h3, :scope > blockquote"))) {
+      const cellEl = target.matches("td, th") ? target : null;
+      if (cellEl) {
+        for (const inner of Array.from(cellEl.querySelectorAll(":scope > p, :scope > h1, :scope > h2, :scope > h3, :scope > blockquote"))) {
           (inner as HTMLElement).style.textAlign = align;
+        }
+      }
+      // Images inside a cell are model blocks of their own (`align` on the image):
+      // without this the cell-level text-align never reached the document model.
+      const hostCell = cellEl ?? (target.closest("td, th") as HTMLElement | null);
+      if (hostCell && !target.matches("figure") && (cellEl || !(target.textContent ?? "").trim())) {
+        for (const fig of Array.from(hostCell.querySelectorAll(":scope > figure"))) {
+          (fig as HTMLElement).style.textAlign = align === "left" || align === "justify" ? "" : align;
         }
       }
       s.syncFromDom();
@@ -141,6 +180,38 @@ export function bindCommands(s: EditorState) {
       span.innerHTML = latexToHtml(latex);
       insertInlineAtCaret(span);
     },
+    insertFootnote(text = "Footnote"): void {
+      const fnId = s.idGen.next();
+      const doc = s.getDoc();
+      if (!doc.footnotes) doc.footnotes = {};
+      doc.footnotes[fnId] = {
+        id: fnId,
+        blocks: [createParagraph(s.idGen, [createText(s.idGen, text)])],
+      };
+      const sel = s.selection();
+      const r = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+      const startEl = r?.startContainer.nodeType === Node.TEXT_NODE
+        ? r.startContainer.parentElement
+        : (r?.startContainer as HTMLElement | null);
+      const inlineHost = startEl && s.container.contains(startEl)
+        ? startEl.closest("p, h1, h2, h3, h4, h5, h6, blockquote, li")
+        : null;
+      if (!inlineHost) {
+        commitInsert(s, createParagraph(s.idGen, [
+          { type: "footnote-ref", id: s.idGen.next(), footnoteId: fnId },
+        ]));
+        return;
+      }
+      const sup = s.ownerDoc.createElement("sup");
+      sup.setAttribute("data-node-type", "footnote-ref");
+      sup.setAttribute("data-node-id", s.idGen.next());
+      sup.setAttribute("data-footnote-id", fnId);
+      sup.setAttribute("contenteditable", "false");
+      sup.className = "pde-footnote-ref";
+      sup.textContent = String(Object.keys(doc.footnotes).length);
+      insertInlineAtCaret(sup);
+      s.render();
+    },
     insertImage(assetId: string, widthUm = 150000, heightUm = 90000): void {
       commitInsert(s, createImageBlock(s.idGen, assetId, { alt: "image", widthUm, heightUm }));
     },
@@ -161,8 +232,8 @@ export function bindCommands(s: EditorState) {
     deleteCurrentBlock(): void {
       deleteCurrent(s);
     },
-    setColor(color: string): void { setColor(s, color); },
-    setHighlight(color: string): void { setHighlight(s, color); },
+    setColor(color: string, saved?: SavedTextSelection | null): void { setColor(s, color, saved); },
+    setHighlight(color: string, saved?: SavedTextSelection | null): void { setHighlight(s, color, saved); },
     setFontFamily(family: string, saved?: SavedTextSelection | null): void { setFontFamily(s, family, saved); },
     setFontSizePt(pt: number, saved?: SavedTextSelection | null): void { setFontSizePt(s, pt, saved); },
     indent(delta = 1): void { indent(s, delta); },

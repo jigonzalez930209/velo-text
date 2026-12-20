@@ -84,6 +84,18 @@ export function attachImageResize(s: EditorState): { hideImgResize: () => void }
             if (f) return f;
           }
         }
+        if (b.type === "callout") {
+          const f = walk(b.children ?? []);
+          if (f) return f;
+        }
+        if (b.type === "conditional") {
+          const f = walk(b.children ?? []) ?? (b.elseChildren ? walk(b.elseChildren) : undefined);
+          if (f) return f;
+        }
+        if (b.type === "loop") {
+          const f = walk(b.children ?? []) ?? (b.emptyChildren ? walk(b.emptyChildren) : undefined);
+          if (f) return f;
+        }
       }
       return undefined;
     };
@@ -129,9 +141,17 @@ export function attachImageResize(s: EditorState): { hideImgResize: () => void }
     const startHUm = Number(figure.getAttribute("data-height-um")) || 90000;
     const aspect = startHUm / startWUm;
     const startX = e.clientX;
-    s.pushSnapshot();
+    const isLeftHandle = h.dataset.imgHandle === "nw";
+    let armed = false;
     const onMove = (ev: PointerEvent): void => {
-      const newWUm = Math.max(20000, startWUm + Math.round((ev.clientX - startX) * (25400 / 96)));
+      const rawDx = ev.clientX - startX;
+      if (!armed) {
+        if (Math.abs(rawDx) < 4) return;
+        armed = true;
+        s.pushSnapshot();
+      }
+      const dx = isLeftHandle ? -rawDx : rawDx;
+      const newWUm = Math.max(20000, startWUm + Math.round(dx * (25400 / 96)));
       const newHUm = Math.round(newWUm * aspect);
       const img = figure.querySelector("img");
       if (img) {
@@ -147,11 +167,13 @@ export function attachImageResize(s: EditorState): { hideImgResize: () => void }
     const onUp = (): void => {
       s.ownerDoc.removeEventListener("pointermove", onMove);
       s.ownerDoc.removeEventListener("pointerup", onUp);
-      const imgNode = findImageBlock(id);
-      if (imgNode && imgNode.type === "image") {
-        imgNode.widthUm = Number(figure.getAttribute("data-width-um")) || startWUm;
-        imgNode.heightUm = Number(figure.getAttribute("data-height-um")) || startHUm;
-        s.opts.onChange?.(s.getDoc());
+      if (armed) {
+        const imgNode = findImageBlock(id);
+        if (imgNode && imgNode.type === "image") {
+          imgNode.widthUm = Number(figure.getAttribute("data-width-um")) || startWUm;
+          imgNode.heightUm = Number(figure.getAttribute("data-height-um")) || startHUm;
+          s.opts.onChange?.(s.getDoc());
+        }
       }
       sync();
     };

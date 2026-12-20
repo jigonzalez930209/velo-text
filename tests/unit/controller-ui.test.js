@@ -187,9 +187,12 @@ test("controller-ui: table menu insert/delete row and col resize", () => {
   root.querySelector('.pde-table-bar button[aria-label="Rows and columns"]').click();
   const rowcol = root.querySelector(".pde-table-rowcol-menu");
   assert(rowcol.querySelector(".pde-style-sep")?.textContent === "|");
-  assert(rowcol.querySelectorAll("button").length === 7);
-  const merge = root.querySelector('button[aria-label="Merge cell right"]');
-  assert(merge.querySelector(".pde-icon"), "row menu shows icons");
+  assert(rowcol.querySelectorAll("button").length === 6);
+  assert(rowcol.querySelector("button .pde-icon"), "row menu shows icons");
+  root.querySelector('.pde-table-bar button[aria-label="Merge and split cells"]').click();
+  const merge = root.querySelector('.pde-table-merge-menu button[aria-label="Merge with cell on the right"]');
+  assert(merge.querySelector(".pde-icon"), "merge menu shows icons");
+  assert(root.querySelector('.pde-table-merge-menu button[aria-label="Split cell"]').disabled, "split disabled on a plain cell");
   merge.click();
   assert(editor.getDocument().root.children[0].rows[0].cells[0].colSpan === 2);
   editor.destroy();
@@ -329,7 +332,7 @@ test("controller-ui: table chrome docks in host toolbar", () => {
   teardown();
 });
 
-test("controller-ui: drag across header selects columns", () => {
+test("controller-ui: drag across header selects rectangular header cells for merging", () => {
   const { dom, el } = setup();
   const doc = baseDoc();
   const g = createIdGenerator("sel");
@@ -352,7 +355,7 @@ test("controller-ui: drag across header selects columns", () => {
   h1.dispatchEvent(ev(dom.window, "click", { target: h1 }));
   h1.dispatchEvent(ev(dom.window, "pointerdown", { target: h1 }));
   h2.dispatchEvent(ev(dom.window, "pointermove", { target: h2 }));
-  assert(table.querySelectorAll(".pde-cell-sel").length === 4, "header drag selects both columns");
+  assert(table.querySelectorAll(".pde-cell-sel").length === 2, "header drag selects just the header cells");
   assert(h1.classList.contains("pde-cell-active") || h2.classList.contains("pde-cell-active"));
   editor.destroy();
   teardown();
@@ -372,7 +375,7 @@ test("controller-ui: image resize updates widthUm", () => {
   const overlay = root.querySelector(".pde-image-resize");
   assert(overlay, "resize overlay present");
   assert(Number.parseFloat(overlay.style.height) > 8, "resize frame is not a line");
-  const handle = overlay.querySelector("[data-img-handle]");
+  const handle = overlay.querySelector('[data-img-handle="se"]');
   assert(handle, "resize handle present");
   handle.dispatchEvent(ev(dom.window, "pointerdown", { target: handle, clientX: 100, clientY: 0 }));
   dom.window.document.dispatchEvent(ev(dom.window, "pointermove", { clientX: 300, clientY: 0 }));

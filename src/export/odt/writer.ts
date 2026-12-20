@@ -6,7 +6,8 @@ import { loadExportAssets } from "../assets.js";
 import { XmlWriter } from "../xml/writer.js";
 import { ZipWriter } from "../zip/zipWriter.js";
 import { ODT_DEFAULT_SIZE_PT, writeFormulaFrame, writeFormulaManifest, writeFormulaParts, type OdtFormula } from "./formula.js";
-import type { PortableDocument, BinarySink, Clock } from "../../core/model/types.js";
+import type { PortableDocument, BinarySink, Clock, TableNode } from "../../core/model/types.js";
+import { buildGrid } from "../../core/model/table-grid.js";
 import { prepareExportImages } from "../images/prepare.js";
 import { isAllowedUri } from "../rich-style.js";
 import {
@@ -237,9 +238,18 @@ export class OdtWriter {
       case "table": {
         w.open("table:table", { "table:name": block.id as string, "table:style-name": "Table1" });
         for (const _col of (block.columns as unknown[]) ?? []) w.selfClose("table:table-column", { "table:style-name": "TableColumn" });
-        for (const row of (block.rows as Array<Record<string, unknown>>) ?? []) {
+        const tgrid = buildGrid(block as unknown as TableNode);
+        ((block.rows as Array<Record<string, unknown>>) ?? []).forEach((_row, ri) => {
           w.open("table:table-row");
-          for (const cell of (row.cells as Array<Record<string, unknown>>) ?? []) {
+          const slots = tgrid[ri] ?? [];
+          for (let c = 0; c < slots.length; c++) {
+            const slot = slots[c];
+            // Every grid slot needs an element: slots swallowed by a span are "covered".
+            if (!slot || slot.originRow !== ri || slot.originCol !== c) {
+              w.selfClose("table:covered-table-cell");
+              continue;
+            }
+            const cell = slot.cell as unknown as Record<string, unknown>;
             w.open("table:table-cell", {
               "table:style-name": "TableCell",
               "table:number-columns-spanned": String((cell.colSpan as number) ?? 1),
@@ -249,7 +259,7 @@ export class OdtWriter {
             w.close();
           }
           w.close();
-        }
+        });
         w.close();
         break;
       }

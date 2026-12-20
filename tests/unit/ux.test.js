@@ -123,7 +123,7 @@ test("ux: outline focus and page preview", () => {
   teardown();
 });
 
-test("ux: no selection bubble inside table cell", () => {
+test("ux: selection bubble inside table cell shows inline marks without block align", () => {
   const { el, dom } = setup();
   const g = createIdGenerator("b");
   const doc = docWith(g, (d) => {
@@ -141,12 +141,15 @@ test("ux: no selection bubble inside table cell", () => {
   sel.addRange(range);
   el.dispatchEvent(new dom.window.MouseEvent("mouseup", { bubbles: true }));
   dom.window.document.dispatchEvent(new dom.window.Event("selectionchange"));
-  assert(!el.parentElement.querySelector(".pde-sel-bubble"), "no text bubble inside table");
+  const bub = el.parentElement.querySelector(".pde-sel-bubble");
+  assert(bub, "inline text bubble shows inside table");
+  assert(bub.querySelector('button[aria-label="Bold"]'));
+  assert(!bub.querySelector('button[aria-label="Align center"]'), "block align stays in table bar");
   editor.destroy();
   teardown();
 });
 
-test("ux: no selection bubble inside custom layout", () => {
+test("ux: selection bubble inside custom layout shows inline marks", () => {
   const { el, dom } = setup();
   const g = createIdGenerator("bc");
   const doc = docWith(g, (d) => {
@@ -164,7 +167,42 @@ test("ux: no selection bubble inside custom layout", () => {
   sel.addRange(range);
   el.dispatchEvent(new dom.window.MouseEvent("mouseup", { bubbles: true }));
   dom.window.document.dispatchEvent(new dom.window.Event("selectionchange"));
-  assert(!el.parentElement.querySelector(".pde-sel-bubble"), "no text bubble inside layout");
+  const bub = el.parentElement.querySelector(".pde-sel-bubble");
+  assert(bub, "inline text bubble shows inside layout");
+  assert(bub.querySelector('button[aria-label="Code"]'));
+  editor.destroy();
+  teardown();
+});
+
+test("ux: replaceTextInDocument respects occurrenceIndex and traverses code-block/callout/footnotes", () => {
+  const g = createIdGenerator("fr");
+  const doc = docWith(g, (d) => {
+    d.root.children.push(createParagraph(g, [createText(g, "foo bar foo")]));
+    d.root.children.push({ type: "code-block", id: "cb", code: "const foo = 1;", language: "javascript" });
+    d.root.children.push({ type: "callout", id: "co", variant: "info", children: [createParagraph(g, [createText(g, "foo note")])] });
+    d.footnotes = { f1: { id: "f1", blocks: [createParagraph(g, [createText(g, "foo fn")])] } };
+  });
+  assert(findTextHits(doc, "foo").length === 5, "finds foo in paragraph, code, callout, footnotes");
+  const n = replaceTextInDocument(doc, "foo", "BAZ", 1, 1);
+  assert(n === 1);
+  assert(doc.root.children[0].children[0].text === "foo bar BAZ", "replaces 2nd occurrence only");
+});
+
+test("ux: image nw resize handle widens when dragged left", () => {
+  const { dom, el } = setup();
+  const doc = docWith(createIdGenerator("nw"), (d) => {
+    d.assets.a1 = { id: "a1", kind: "image", mediaType: "image/png", storageKey: "k", sha256: "a".repeat(64), byteLength: 10, alt: "x" };
+    d.root.children.push({ type: "image", id: "img1", assetId: "a1", widthUm: 100000, heightUm: 60000 });
+  });
+  const editor = createEditor(el, { document: doc });
+  const figure = el.querySelector('figure[data-node-type="image"]');
+  figure.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+  const nw = el.parentElement.querySelector('[data-img-handle="nw"]');
+  assert(nw, "nw handle exists");
+  nw.dispatchEvent(new dom.window.MouseEvent("pointerdown", { bubbles: true, cancelable: true, clientX: 200, clientY: 0 }));
+  dom.window.document.dispatchEvent(new dom.window.MouseEvent("pointermove", { bubbles: true, clientX: 100, clientY: 0 }));
+  dom.window.document.dispatchEvent(new dom.window.MouseEvent("pointerup", { bubbles: true, clientX: 100, clientY: 0 }));
+  assert(editor.getDocument().root.children[0].widthUm > 100000, "dragging nw left enlarges image");
   editor.destroy();
   teardown();
 });

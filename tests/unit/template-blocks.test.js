@@ -127,7 +127,13 @@ test("editor: re-parsing the DOM keeps code, sections, TOC, template blocks, cal
     // Simulate an edit elsewhere: the whole container is parsed back.
     const parsed = domToAst(el, doc, createIdGenerator("rt"));
     const byId = Object.fromEntries(parsed.root.children.map((b) => [b.id, b]));
-    for (const id of ["toc", "cb", "sb", "cond", "lp"]) assert.deepEqual(byId[id], doc.root.children.find((b) => b.id === id), id);
+    for (const id of ["toc", "cb", "sb"]) assert.deepEqual(byId[id], doc.root.children.find((b) => b.id === id), id);
+    assert.equal(byId.cond.expression, "a && b");
+    assert.deepEqual(texts(byId.cond.children), ["yes"]);
+    assert.deepEqual(texts(byId.cond.elseChildren), ["no"]);
+    assert.equal(byId.lp.path, "xs");
+    assert.equal(byId.lp.alias, "x");
+    assert.equal(byId.lp.children[0].children[0].path, "x.n");
     assert.equal(byId.co.variant, "warning");
     assert.equal(byId.co.title, "Heads up");
     assert.deepEqual(texts(byId.co.children), ["inside"]);

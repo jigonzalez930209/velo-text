@@ -24,6 +24,15 @@ export function findParentList(doc: PortableDocument, id: string): { list: Block
           const hit = search(col.blocks);
           if (hit) return hit;
         }
+      } else if (b.type === "callout") {
+        const hit = search(b.children ?? []);
+        if (hit) return hit;
+      } else if (b.type === "conditional") {
+        const hit = search(b.children ?? []) ?? (b.elseChildren ? search(b.elseChildren) : null);
+        if (hit) return hit;
+      } else if (b.type === "loop") {
+        const hit = search(b.children ?? []) ?? (b.emptyChildren ? search(b.emptyChildren) : null);
+        if (hit) return hit;
       }
     }
     return null;
@@ -46,6 +55,18 @@ export function findHostBlocks(doc: PortableDocument, hostId: string): BlockNode
           const inner = search(col.blocks);
           if (inner) return inner;
         }
+      } else if (b.type === "callout") {
+        if (b.id === hostId) return b.children;
+        const inner = search(b.children ?? []);
+        if (inner) return inner;
+      } else if (b.type === "conditional") {
+        if (b.id === hostId) return b.children;
+        const inner = search(b.children ?? []) ?? (b.elseChildren ? search(b.elseChildren) : null);
+        if (inner) return inner;
+      } else if (b.type === "loop") {
+        if (b.id === hostId) return b.children;
+        const inner = search(b.children ?? []) ?? (b.emptyChildren ? search(b.emptyChildren) : null);
+        if (inner) return inner;
       }
     }
     return null;
@@ -66,6 +87,14 @@ export function layoutDepthOf(doc: PortableDocument, id: string): number {
         for (const col of b.columns) {
           if (walk(col.blocks, d + 1)) return true;
         }
+      } else if (b.type === "callout") {
+        if (walk(b.children ?? [], d)) return true;
+      } else if (b.type === "conditional") {
+        if (walk(b.children ?? [], d)) return true;
+        if (b.elseChildren && walk(b.elseChildren, d)) return true;
+      } else if (b.type === "loop") {
+        if (walk(b.children ?? [], d)) return true;
+        if (b.emptyChildren && walk(b.emptyChildren, d)) return true;
       }
     }
     return false;
@@ -192,7 +221,7 @@ export function siblingBlockEl(container: HTMLElement, from: HTMLElement | null)
   let cur: HTMLElement = from;
   while (cur.parentElement) {
     const p = cur.parentElement;
-    if (p === container || p.classList.contains("pde-column") || p.tagName === "TD" || p.tagName === "TH") return cur;
+    if (p === container || p.classList.contains("pde-column") || p.tagName === "TD" || p.tagName === "TH" || p.classList.contains("pde-callout") || p.classList.contains("pde-conditional-body") || p.classList.contains("pde-conditional-else") || p.classList.contains("pde-loop-body") || p.classList.contains("pde-loop-empty")) return cur;
     cur = p;
   }
   return null;

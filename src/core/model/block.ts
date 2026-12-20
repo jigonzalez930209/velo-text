@@ -15,12 +15,14 @@ export interface HeadingNode {
   id: NodeId;
   level: 1 | 2 | 3 | 4 | 5 | 6;
   children: InlineNode[];
+  align?: "left" | "center" | "right" | "justify";
 }
 
 export interface QuoteNode {
   type: "quote";
   id: NodeId;
   children: InlineNode[];
+  align?: "left" | "center" | "right" | "justify";
 }
 
 export interface ListItemNode {

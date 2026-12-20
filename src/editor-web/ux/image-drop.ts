@@ -134,17 +134,81 @@ export function attachImageDrop(
     box.dataset.imgOwner = fig.getAttribute("data-node-id") ?? "";
     const alt = fig.getAttribute("data-alt") ?? "";
     const title = fig.getAttribute("data-title") ?? "";
+    const curAlign = fig.style.textAlign === "center" || fig.style.textAlign === "right" ? fig.style.textAlign : "left";
     box.innerHTML = `<label>Alt text<input data-alt value="${esc(alt)}" placeholder="Describe the image" /></label>
-      <label>Caption<input data-cap value="${esc(title)}" placeholder="Optional" /></label>`;
+      <label>Caption<input data-cap value="${esc(title)}" placeholder="Optional" /></label>
+      <div class="pde-img-actions">
+        <span class="pde-img-align" role="group" aria-label="Image alignment">
+          <button type="button" data-img-align="left"${curAlign === "left" ? ' aria-pressed="true"' : ""}>L</button>
+          <button type="button" data-img-align="center"${curAlign === "center" ? ' aria-pressed="true"' : ""}>C</button>
+          <button type="button" data-img-align="right"${curAlign === "right" ? ' aria-pressed="true"' : ""}>R</button>
+        </span>
+        ${s.opts.onImageFile ? `<button type="button" data-img-replace>Replace</button>` : ""}
+      </div>`;
     const apply = (): void => {
       const a = (box.querySelector("[data-alt]") as HTMLInputElement).value;
       const c = (box.querySelector("[data-cap]") as HTMLInputElement).value;
       fig.setAttribute("data-alt", a);
       fig.querySelector("img")?.setAttribute("alt", a);
-      if (c) fig.setAttribute("data-title", c); else fig.removeAttribute("data-title");
+      let cap = fig.querySelector("figcaption");
+      if (c) {
+        fig.setAttribute("data-title", c);
+        if (!cap) {
+          cap = s.ownerDoc.createElement("figcaption");
+          fig.appendChild(cap);
+        }
+        cap.textContent = c;
+      } else {
+        fig.removeAttribute("data-title");
+        cap?.remove();
+      }
       s.syncFromDom(false);
+      syncImageResizeOverlay(s);
     };
-    box.querySelectorAll("input").forEach((inp) => inp.addEventListener("change", apply));
+    box.querySelectorAll("input").forEach((inp) => {
+      inp.addEventListener("change", apply);
+      inp.addEventListener("keydown", (ev) => {
+        if ((ev as KeyboardEvent).key === "Enter") { ev.preventDefault(); apply(); hideMeta(); }
+      });
+    });
+    box.querySelectorAll("[data-img-align]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const align = (btn as HTMLElement).dataset.imgAlign as "left" | "center" | "right";
+        fig.style.textAlign = align === "left" ? "" : align;
+        box.querySelectorAll("[data-img-align]").forEach((b) => {
+          if (b === btn) b.setAttribute("aria-pressed", "true");
+          else b.removeAttribute("aria-pressed");
+        });
+        s.syncFromDom(false);
+        syncImageResizeOverlay(s);
+      });
+    });
+    const replBtn = box.querySelector("[data-img-replace]") as HTMLButtonElement | null;
+    if (replBtn && s.opts.onImageFile) {
+      replBtn.addEventListener("click", () => {
+        const input = s.ownerDoc.createElement("input");
+        input.type = "file";
+        input.accept = "image/png,image/jpeg,image/webp,image/svg+xml";
+        input.onchange = async () => {
+          const file = input.files?.[0];
+          if (!file) return;
+          const res = await s.opts.onImageFile!(file);
+          if (res.error || !res.assetId) return;
+          fig.setAttribute("data-asset-id", res.assetId);
+          const img = fig.querySelector("img");
+          if (img) {
+            img.setAttribute("data-asset-id", res.assetId);
+            const url = s.opts.resolveAssetUrl?.(res.assetId);
+            if (url) img.setAttribute("src", url);
+          }
+          if (res.widthUm) fig.setAttribute("data-width-um", String(res.widthUm));
+          if (res.heightUm) fig.setAttribute("data-height-um", String(res.heightUm));
+          s.syncFromDom(false);
+          syncImageResizeOverlay(s);
+        };
+        input.click();
+      });
+    }
     s.ui.appendChild(box);
     placeImageMeta(s, box, fig);
     syncImageResizeOverlay(s);

@@ -44,6 +44,10 @@ export type IconName =
   | "copy"
   | "move"
   | "columns3"
+  | "mergeCells"
+  | "mergeRight"
+  | "mergeDown"
+  | "splitCell"
   | "rows3"
   | "insertColLeft"
   | "insertColRight"
@@ -112,6 +116,10 @@ const ICONS: Record<IconName, string> = {
   copy: '<rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
   move: '<polyline points="5 9 2 12 5 15"/><polyline points="9 5 12 2 15 5"/><polyline points="15 19 12 22 9 19"/><polyline points="19 9 22 12 19 15"/><line x1="2" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="22"/>',
   columns3: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="M15 3v18"/>',
+  mergeCells: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 12h4"/><path d="M17 12h4"/><path d="m9.5 9.5 2.5 2.5-2.5 2.5"/><path d="m14.5 9.5-2.5 2.5 2.5 2.5"/>',
+  mergeRight: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v5"/><path d="M12 16v5"/><path d="M7 12h10"/><path d="m14 9 3 3-3 3"/>',
+  mergeDown: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 12h5"/><path d="M16 12h5"/><path d="M12 7v10"/><path d="m9 14 3 3 3-3"/>',
+  splitCell: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18"/><path d="M3 12h18"/>',
   rows3: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/>',
   insertColLeft: '<rect x="13" y="3" width="8" height="18" rx="1"/><path d="M13 9h8"/><path d="M13 15h8"/><path d="M10 12H3"/><path d="m7 8-4 4 4 4"/>',
   insertColRight: '<rect x="3" y="3" width="8" height="18" rx="1"/><path d="M3 9h8"/><path d="M3 15h8"/><path d="M14 12h7"/><path d="m18 8 4 4-4 4"/>',

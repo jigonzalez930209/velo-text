@@ -16,6 +16,7 @@ import { attachImageResize } from "./image-resize.js";
 import { attachTableUi } from "./table-ui.js";
 import { attachColumnsUi } from "./columns-ui.js";
 import { attachVariableUi } from "./variable-ui.js";
+import { attachRichBlocksUi } from "./rich-blocks-ui.js";
 import { attachEditing, composingOf } from "./host.js";
 import { attachHostUx } from "../ux/attach.js";
 import { ensureDocumentFonts } from "../../fonts/index.js";
@@ -93,11 +94,60 @@ export function createEditor(container: HTMLElement, opts: EditorOptions): Edito
     s.lastChangeTime = Date.now();
   };
 
+  const saveCaret = (): { blockId: string; offset: number } | null => {
+    const sel = s.selection();
+    if (!sel || !sel.rangeCount) return null;
+    const range = sel.getRangeAt(0);
+    if (!container.contains(range.startContainer)) return null;
+    const startEl = range.startContainer.nodeType === Node.TEXT_NODE
+      ? range.startContainer.parentElement
+      : (range.startContainer as HTMLElement | null);
+    const block = startEl?.closest?.("[data-node-id]") as HTMLElement | null;
+    const blockId = block && container.contains(block) ? block.getAttribute("data-node-id") ?? "" : "";
+    if (!block || !blockId) return null;
+    try {
+      const probe = ownerDoc.createRange();
+      probe.selectNodeContents(block);
+      probe.setEnd(range.startContainer, range.startOffset);
+      return { blockId, offset: probe.toString().length };
+    } catch { return null; }
+  };
+
+  const restoreCaret = (saved: { blockId: string; offset: number } | null): void => {
+    if (!saved) return;
+    const block = container.querySelector(`[data-node-id="${saved.blockId.replace(/"/g, "")}"]`) as HTMLElement | null;
+    if (!block) return;
+    const walker = ownerDoc.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+    let left = saved.offset;
+    let node: Node | null;
+    while ((node = walker.nextNode())) {
+      const len = (node.textContent ?? "").length;
+      if (left <= len) {
+        const r = ownerDoc.createRange();
+        r.setStart(node, left);
+        r.collapse(true);
+        const sel = s.selection();
+        sel?.removeAllRanges();
+        sel?.addRange(r);
+        return;
+      }
+      left -= len;
+    }
+    const r = ownerDoc.createRange();
+    r.selectNodeContents(block);
+    r.collapse(false);
+    const sel = s.selection();
+    sel?.removeAllRanges();
+    sel?.addRange(r);
+  };
+
   s.render = () => {
     if (s.destroyed) return;
+    const saved = saveCaret();
     s.suppress = true;
     container.innerHTML = renderBlocksToHtml(doc, opts.resolveAssetUrl);
     s.suppress = false;
+    restoreCaret(saved);
   };
 
   s.syncFromDom = (allowCoalesce = false) => {
@@ -118,8 +168,16 @@ export function createEditor(container: HTMLElement, opts: EditorOptions): Edito
   };
 
   const onInput = (): void => s.syncFromDom(true);
+  const onChange = (e: Event): void => {
+    const t = e.target as HTMLElement | null;
+    if (t?.matches?.("input.pde-task-checkbox")) s.syncFromDom(false);
+  };
   container.addEventListener("input", onInput);
-  cleanup.push(() => container.removeEventListener("input", onInput));
+  container.addEventListener("change", onChange);
+  cleanup.push(() => {
+    container.removeEventListener("input", onInput);
+    container.removeEventListener("change", onChange);
+  });
 
   function undo(): void {
     const prev = history.undo(JSON.parse(JSON.stringify(doc)));
@@ -139,7 +197,8 @@ export function createEditor(container: HTMLElement, opts: EditorOptions): Edito
   const tableUi = attachTableUi(s);
   const columnsUi = attachColumnsUi(s);
   const varUi = attachVariableUi(s);
-  const ux = attachHostUx(s, cmds, { undo, redo });
+  const richUi = attachRichBlocksUi(s);
+  const ux = attachHostUx(s, cmds, { undo, redo }, { openHeaderFooterDialog: richUi.openHeaderFooterDialog });
   s.render();
   // Re-render when MathJax arrives and when extended glyph ranges load later.
   cleanup.push(onMathEngineChange(() => { if (!s.destroyed) s.render(); }));
@@ -162,6 +221,7 @@ export function createEditor(container: HTMLElement, opts: EditorOptions): Edito
       clearFormat: cmds.clearFormat,
       insertVariable: cmds.insertVariable,
       insertEquation: cmds.insertEquation,
+      insertFootnote: cmds.insertFootnote,
       insertImage: cmds.insertImage,
       insertTable: cmds.insertTable,
       insertColumns: cmds.insertColumns,
@@ -179,6 +239,7 @@ export function createEditor(container: HTMLElement, opts: EditorOptions): Edito
     openFind: ux.openFind,
     openShortcuts: ux.openShortcuts,
     openEquationEditor: ux.openEquationEditor,
+    openHeaderFooterDialog: richUi.openHeaderFooterDialog,
     setPagePreview: ux.setPagePreview,
     getOutline: ux.getOutline,
     focusBlock: ux.focusBlock,
@@ -192,6 +253,7 @@ export function createEditor(container: HTMLElement, opts: EditorOptions): Edito
       tableUi.hideTableUi();
       columnsUi.hideColumnsUi();
       varUi.hideVariableUi();
+      richUi.destroy();
       handles.hideDropLine();
       wrapper.remove();
     },

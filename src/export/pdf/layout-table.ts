@@ -1,3 +1,4 @@
+import { buildGrid } from "../../core/model/table-grid.js";
 import { isAllowedUri } from "../rich-style.js";
 import type { TableNode } from "../../core/model/types.js";
 import type { TextMarks } from "../../core/model/primitives.js";
@@ -148,6 +149,7 @@ export function flattenWrapped(rows: Segment[][]): Segment[] {
 export function emitTable(lines: PdfLine[], tbl: TableNode, maxWidth: number): void {
   const totalUm = tbl.columns.reduce((n, c) => n + c.widthUm, 0) || 1;
   const colW = tbl.columns.map((c) => (c.widthUm / totalUm) * maxWidth);
+  const grid = buildGrid(tbl);
   const baseH = DENSITY_PT[tbl.style?.density ?? "normal"] ?? 28;
   lines.push({ segments: [{ kind: "rule", widthPt: 0 }], yPt: 0, sizePt: 9, align: "left", style: "table-top" });
   for (let ri = 0; ri < tbl.rows.length; ri++) {
@@ -155,39 +157,80 @@ export function emitTable(lines: PdfLine[], tbl: TableNode, maxWidth: number): v
     let h = row.heightUm ? Math.max(baseH, (row.heightUm / 25400) * 72) : baseH;
     const packed: Segment[][] = [];
     const imgs: Array<{ id: string; w: number; h: number } | null> = [];
-    for (let ci = 0; ci < row.cells.length; ci++) {
-      const cell = row.cells[ci]!;
+    // Resolve the row against the grid: each own cell gets the width of all the
+    // columns it spans; slots covered from an earlier row keep a reference to
+    // the originating cell so fills and outer borders stay contiguous.
+    const slots: Array<{
+      cell: (typeof row.cells)[number] | null;
+      originCell: (typeof row.cells)[number] | null;
+      originRow: number;
+      originCol: number;
+      col: number;
+      width: number;
+      noTop: boolean;
+      noBot: boolean;
+    }> = [];
+    for (let c = 0; c < colW.length;) {
+      const slot = grid[ri]?.[c];
+      if (!slot) {
+        slots.push({ cell: null, originCell: null, originRow: ri, originCol: c, col: c, width: colW[c]!, noTop: false, noBot: false });
+        c++;
+        continue;
+      }
+      const span = Math.max(1, slot.cell.colSpan || 1);
+      const rspan = Math.max(1, slot.cell.rowSpan || 1);
+      const end = Math.min(colW.length, c + span);
+      let width = 0;
+      for (let k = c; k < end; k++) width += colW[k]!;
+      const noTop = ri > slot.originRow;
+      const noBot = ri < slot.originRow + rspan - 1;
+      slots.push({
+        cell: slot.originRow === ri ? slot.cell : null,
+        originCell: slot.cell,
+        originRow: slot.originRow,
+        originCol: slot.originCol,
+        col: c,
+        width,
+        noTop,
+        noBot,
+      });
+      c = end;
+    }
+    for (const slot of slots) {
       const segs: Segment[] = [];
       let img: { id: string; w: number; h: number } | null = null;
-      for (const bl of cell.blocks) {
+      for (const bl of slot.cell?.blocks ?? []) {
         if (bl.type === "paragraph") segs.push(...inlineToSegments(bl.children as never, 11));
         else if (bl.type === "image") {
           img = { id: bl.assetId, w: bl.widthUm ?? 40000, h: bl.heightUm ?? 20000 };
           h = Math.max(h, Math.min(80, (img.h / 25400) * 72 + 8));
         }
       }
-      const wrapped = wrapSegs(segs, Math.max(20, colW[ci]! - 8));
+      const wrapped = wrapSegs(segs, Math.max(20, slot.width - 8));
       h = Math.max(h, wrappedBlockHeight(wrapped, 14));
       packed.push(flattenWrapped(wrapped));
       imgs.push(img);
     }
-    for (let ci = 0; ci < row.cells.length; ci++) {
-      const cell = row.cells[ci]!;
-      const fill = cssToHex6(cellFill(cell, tbl, ri, ci) ?? "");
+    slots.forEach((slot, si) => {
+      const cell = slot.cell;
+      const paintCell = slot.originCell;
+      const fill = paintCell ? cssToHex6(cellFill(paintCell, tbl, slot.originRow, slot.originCol) ?? "") : "";
       const fillTok = fill ? `F${fill}` : "F-";
-      const img = imgs[ci];
+      const img = imgs[si];
       const imgBits = img ? ` ${img.id} ${img.w} ${img.h}` : " - 0 0";
-      const cellAlign = row.header ? "center" : ((cell.blocks[0] as { align?: string } | undefined)?.align ?? "left");
+      const first = cell?.blocks[0] as { align?: string } | undefined;
+      const cellAlign = row.header ? "center" : (first?.align ?? "left");
       const fgTok = fill === TABLE_FILLS.header ? " fgW" : " fgK";
-      const va = cellVAlign(cell);
+      const va = cell ? cellVAlign(cell) : "middle";
+      const edgeTok = `${slot.noTop ? " no-top" : ""}${slot.noBot ? " no-bot" : ""}`;
       lines.push({
-        segments: packed[ci] ?? [],
+        segments: packed[si] ?? [],
         yPt: 0,
         sizePt: 9,
         align: cellAlign === "center" || cellAlign === "right" ? cellAlign : "left",
-        style: `table-cell ${ci} ${row.id} ${ri} ${colW[ci]} ${h} ${cellAlign} ${fillTok}${imgBits}${fgTok} va-${va}`,
+        style: `table-cell ${slot.col} ${row.id} ${ri} ${slot.width} ${h} ${cellAlign} ${fillTok}${imgBits}${fgTok} va-${va}${edgeTok}${cell ? "" : " skip"}`,
       });
-    }
+    });
     lines.push({ segments: [{ kind: "rule", widthPt: 0 }], yPt: 0, sizePt: 9, align: "left", style: `table-row-end ${h}` });
   }
   lines.push({ segments: [{ kind: "rule", widthPt: 0 }], yPt: 0, sizePt: 9, align: "left", style: "table-bottom" });
