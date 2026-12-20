@@ -161,13 +161,14 @@ export function renderTemplate(document: PortableDocument, data: Record<string, 
           const newChildren: Array<Record<string, unknown>> = [];
           for (const c of link.children) {
             if (c.type === "variable") {
-              const v = c as unknown as { id: string; path: string; format?: string; fallback?: string };
+              const v = c as unknown as { id: string; path: string; format?: string; fallback?: string; marks?: unknown };
               const res = safeResolve(scope, v.path);
+              const markProp = v.marks ? { marks: v.marks } : {};
               if (!res.found) {
-                if (v.fallback !== undefined) newChildren.push({ type: "text", id: `${v.id}_fb`, text: v.fallback });
+                if (v.fallback !== undefined) newChildren.push({ type: "text", id: `${v.id}_fb`, text: v.fallback, ...markProp });
                 else newChildren.push(c);
               } else {
-                newChildren.push({ type: "text", id: `${v.id}_val`, text: formatValue(res.value, v.format, locale, timezone) });
+                newChildren.push({ type: "text", id: `${v.id}_val`, text: formatValue(res.value, v.format, locale, timezone), ...markProp });
               }
             } else newChildren.push(c);
           }
@@ -187,7 +188,17 @@ export function renderTemplate(document: PortableDocument, data: Record<string, 
         if (!res.found || !Array.isArray(res.value)) {
           diagnostics.push({ path: rep.path, code: "repeat-not-array", severity: "error" });
         } else {
-          const templateRow = tbl.rows.find((r) => r.id === rep.templateRowId);
+          let templateRow = tbl.rows.find((r) => r.id === rep.templateRowId);
+          if (!templateRow) {
+            // Self-heal stale templateRowId saved by older editor versions.
+            const aliasPrefix = `${rep.alias}.`;
+            templateRow = tbl.rows.find((r) =>
+              r.cells.some((c) => c.blocks.some((bl) =>
+                (bl.type === "paragraph" || bl.type === "heading" || bl.type === "quote")
+                && bl.children.some((inl) => inl.type === "variable" && typeof inl.path === "string" && inl.path.startsWith(aliasPrefix)),
+              )),
+            );
+          }
           if (!templateRow) diagnostics.push({ code: "template-row-not-found", severity: "error" });
           else {
             const idx = tbl.rows.indexOf(templateRow);
@@ -211,7 +222,8 @@ export function renderTemplate(document: PortableDocument, data: Record<string, 
                       const out: Array<Record<string, unknown>> = [];
                       for (const inl of bb.children as Array<Record<string, unknown>>) {
                         if (inl.type === "variable" && typeof (inl as { path: string }).path === "string" && (inl as { path: string }).path.startsWith(`${rep.alias}.`)) {
-                          const v = inl as unknown as { id: string; path: string; format?: string; fallback?: string };
+                          const v = inl as unknown as { id: string; path: string; format?: string; fallback?: string; marks?: unknown };
+                          const markProp = v.marks ? { marks: v.marks } : {};
                           const subPath = v.path.slice(rep.alias.length + 1);
                           const aliasRes = safeResolve(item, subPath);
                           let val: unknown = aliasRes.found ? aliasRes.value : undefined;
@@ -222,18 +234,19 @@ export function renderTemplate(document: PortableDocument, data: Record<string, 
                             val = found ? (alt as { found: true; value: unknown }).value : undefined;
                           }
                           if (!found) {
-                            if (v.fallback !== undefined) out.push({ type: "text", id: `${v.id}_fb`, text: v.fallback });
-                            else out.push({ type: "text", id: `${v.id}_miss`, text: "" });
+                            if (v.fallback !== undefined) out.push({ type: "text", id: `${v.id}_fb`, text: v.fallback, ...markProp });
+                            else out.push({ type: "text", id: `${v.id}_miss`, text: "", ...markProp });
                           } else {
-                            out.push({ type: "text", id: `${v.id}_r${i}`, text: formatValue(val, v.format, locale, timezone) });
+                            out.push({ type: "text", id: `${v.id}_r${i}`, text: formatValue(val, v.format, locale, timezone), ...markProp });
                           }
                         } else if (inl.type === "variable") {
-                          const v = inl as unknown as { id: string; path: string; format?: string; fallback?: string };
+                          const v = inl as unknown as { id: string; path: string; format?: string; fallback?: string; marks?: unknown };
+                          const markProp = v.marks ? { marks: v.marks } : {};
                           const r = safeResolve(dataWithAlias, v.path);
                           if (!r.found) {
-                            if (v.fallback !== undefined) out.push({ type: "text", id: `${v.id}_fb`, text: v.fallback });
+                            if (v.fallback !== undefined) out.push({ type: "text", id: `${v.id}_fb`, text: v.fallback, ...markProp });
                             else out.push(inl);
-                          } else out.push({ type: "text", id: `${v.id}_r${i}`, text: formatValue(r.value, v.format, locale, timezone) });
+                          } else out.push({ type: "text", id: `${v.id}_r${i}`, text: formatValue(r.value, v.format, locale, timezone), ...markProp });
                         } else out.push(inl);
                       }
                       bb.children = out;

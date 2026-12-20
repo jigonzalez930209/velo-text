@@ -7,7 +7,12 @@ export function placeOverlay(anchor: HTMLElement, pop: HTMLElement, opts?: { gap
   const view = doc.defaultView;
   const vw = view?.innerWidth ?? 1024;
   const vh = view?.innerHeight ?? 768;
+  const theme =
+    anchor.closest?.("[data-pde-theme]")?.getAttribute("data-pde-theme")
+    ?? doc.documentElement?.getAttribute("data-pde-theme")
+    ?? doc.body?.getAttribute("data-pde-theme");
   if (pop.parentElement !== doc.body) doc.body.appendChild(pop);
+  if (theme) pop.setAttribute("data-pde-theme", theme);
   pop.hidden = false;
   pop.style.position = "fixed";
   pop.style.zIndex = pop.style.zIndex || "10000";

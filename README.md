@@ -1,6 +1,6 @@
 # velo-text
 
-**1.3.0** — published as npm `latest`. APIs and export layout can still change between minor versions.
+**1.3.1** — published as npm `latest`. APIs and export layout can still change between minor versions.
 
 [Documentation](https://jigonzalez930209.github.io/velo-text/) · [Playground](https://jigonzalez930209.github.io/velo-text/playground/) · [GitHub](https://github.com/jigonzalez930209/velo-text) · [Changelog](https://github.com/jigonzalez930209/velo-text/blob/main/CHANGELOG.md) · [Issues](https://github.com/jigonzalez930209/velo-text/issues)
 
@@ -15,7 +15,7 @@ Requires **Node >= 18**. Use **pnpm**.
 ```bash
 pnpm add velo-text
 # exact version
-pnpm add velo-text@1.3.0
+pnpm add velo-text@1.3.1
 ```
 
 ### Agent skill (any project)
@@ -38,7 +38,7 @@ import "velo-text/themes/components.css";
 
 ## Publish / GitHub Actions
 
-Do **not** put an npm token in the repo. Create GitHub secret **`NPM_TOKEN`**, then push tag `v1.3.0`. CI publishes to npm (`latest`; versions with a `-` suffix go to `beta`) and opens a GitHub Release. Details: [docs/guide/publish.md](https://github.com/jigonzalez930209/velo-text/blob/main/docs/guide/publish.md).
+Do **not** put an npm token in the repo. Create GitHub secret **`NPM_TOKEN`**, then push tag `v1.3.1`. CI publishes to npm (`latest`; versions with a `-` suffix go to `beta`) and opens a GitHub Release. Details: [docs/guide/publish.md](https://github.com/jigonzalez930209/velo-text/blob/main/docs/guide/publish.md).
 
 ## Quick start
 
@@ -107,10 +107,10 @@ pnpm run test:visual      # HTML snapshots in tests/visual/snapshots
 pnpm run fuzz -- --iterations=5000
 pnpm run build            # tsc → dist/
 pnpm docs:dev             # VitePress docs + playground at /playground/
-pnpm version:set 1.3.0   # bump version (then tag v1.3.0 and push)
+pnpm version:set 1.3.1   # bump version (then tag v1.3.1 and push)
 ```
 
-Publish is **GitHub Actions only** (push tag `v1.3.0` after setting secret `NPM_TOKEN`).
+Publish is **GitHub Actions only** (push tag `v1.3.1` after setting secret `NPM_TOKEN`).
 
 ## Runtime dependencies
 

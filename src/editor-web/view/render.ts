@@ -217,29 +217,32 @@ function renderBlock(block: BlockNode, resolve?: RenderOptions["resolveAssetUrl"
   }
 }
 
+function wrapMarks(inner: string, m: { bold?: boolean; italic?: boolean; underline?: boolean; strike?: boolean; code?: boolean; color?: string; background?: string; fontSizePt?: number; fontFamily?: string } | undefined): string {
+  if (!m) return inner;
+  let s = inner;
+  if (m.bold) s = `<strong>${s}</strong>`;
+  if (m.italic) s = `<em>${s}</em>`;
+  if (m.underline) s = `<u>${s}</u>`;
+  if (m.strike) s = `<s>${s}</s>`;
+  if (m.code) s = `<code>${s}</code>`;
+  const st: string[] = [];
+  if (m.color) st.push(`color:${m.color}`);
+  if (m.background) st.push(`background:${m.background}`);
+  if (m.fontSizePt) st.push(`font-size:${m.fontSizePt}pt`);
+  if (m.fontFamily) st.push(`font-family:"${String(m.fontFamily).replace(/"/g, '\\"')}"`);
+  if (st.length) s = `<span style="${st.join(";")}">${s}</span>`;
+  return s;
+}
+
 function renderInline(inline: InlineNode, resolve?: RenderOptions["resolveAssetUrl"]): string {
   switch (inline.type) {
-    case "text": {
-      let s = escapeHtml(inline.text);
-      const m = inline.marks;
-      if (!m) return s;
-      if (m.bold) s = `<strong>${s}</strong>`;
-      if (m.italic) s = `<em>${s}</em>`;
-      if (m.underline) s = `<u>${s}</u>`;
-      if (m.strike) s = `<s>${s}</s>`;
-      if (m.code) s = `<code>${s}</code>`;
-      const st: string[] = [];
-      if (m.color) st.push(`color:${m.color}`);
-      if (m.background) st.push(`background:${m.background}`);
-      if (m.fontSizePt) st.push(`font-size:${m.fontSizePt}pt`);
-      if (m.fontFamily) st.push(`font-family:"${String(m.fontFamily).replace(/"/g, '\\"')}"`);
-      if (st.length) s = `<span style="${st.join(";")}">${s}</span>`;
-      return s;
-    }
+    case "text":
+      return wrapMarks(escapeHtml(inline.text), inline.marks);
     case "variable": {
       const vt = (inline as unknown as { valueType?: string }).valueType;
       const vtAttr = vt && vt !== "unknown" ? ` data-value-type="${escapeAttr(vt)}"` : "";
-      return `<span data-node-id="${inline.id}" data-node-type="variable" contenteditable="false" class="pde-variable" role="button" tabindex="0" data-path="${escapeAttr((inline as unknown as { path: string }).path)}" data-source="${escapeAttr(inline.source)}"${vtAttr}${(inline as { format?: string }).format ? ` data-format="${escapeAttr((inline as { format: string }).format)}"` : ""}${(inline as { fallback?: string }).fallback ? ` data-fallback="${escapeAttr((inline as { fallback: string }).fallback)}"` : ""} aria-label="Variable ${escapeAttr((inline as unknown as { path: string }).path)}">${escapeHtml(inline.source)}</span>`;
+      const span = `<span data-node-id="${inline.id}" data-node-type="variable" contenteditable="false" class="pde-variable" role="button" tabindex="0" data-path="${escapeAttr((inline as unknown as { path: string }).path)}" data-source="${escapeAttr(inline.source)}"${vtAttr}${(inline as { format?: string }).format ? ` data-format="${escapeAttr((inline as { format: string }).format)}"` : ""}${(inline as { fallback?: string }).fallback ? ` data-fallback="${escapeAttr((inline as { fallback: string }).fallback)}"` : ""} aria-label="Variable ${escapeAttr((inline as unknown as { path: string }).path)}">${escapeHtml(inline.source)}</span>`;
+      return wrapMarks(span, inline.marks);
     }
     case "link": {
       // Unsafe targets (javascript:, data:…) keep the text but get no href.

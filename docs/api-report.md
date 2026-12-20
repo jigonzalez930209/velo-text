@@ -1,5 +1,5 @@
-# Public API Report — velo-text v1.3.0
-Generated: 2026-12-20T21:18:01.519Z
+# Public API Report — velo-text v1.3.1
+Generated: 2026-12-20T21:51:53.553Z
 
 ## Exports from `src/public-api`
 - `COLUMN_PRESETS`

@@ -2,7 +2,7 @@
 
 **velo-text** is a portable document library: one JSON AST, one editor, one export API for **PDF, ODT, and DOCX**. The only runtime dependency is MathJax (LaTeX).
 
-Current version: **`1.3.0`** — `pnpm add velo-text`. The API is not frozen. Install and token steps: [Publish to npm](/guide/publish). What is done vs next: [Roadmap](/guide/roadmap).
+Current version: **`1.3.1`** — `pnpm add velo-text`. The API is not frozen. Install and token steps: [Publish to npm](/guide/publish). What is done vs next: [Roadmap](/guide/roadmap).
 
 ## What it is
 

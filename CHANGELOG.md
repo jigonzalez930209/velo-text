@@ -4,6 +4,13 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and [
 
 ## [Unreleased]
 
+## [1.3.1] — 2026-12-20
+
+### Fixed
+- **Table `repeat.templateRowId` preserved and self-healed**: `normalizeDocument` now remaps `repeat.templateRowId` when canonicalizing table row IDs, and both `normalizeDocument` and `renderTemplate` automatically repair stale `templateRowId` references (e.g. documents saved by `1.3.0`) by locating the row containing `${alias}.*` variables.
+- **Variable marks preserved in repeat rows and editor round-trip**: `renderTemplate` keeps `marks` (`fontSizePt`, `bold`, `color`, …) when resolving variables inside repeated table rows and links, and the editor wraps variable spans with their marks so round-tripping through `domToAst` no longer strips font size or styles.
+- **Dark-mode floating menus & popovers**: `placeOverlay` propagates the active `data-pde-theme` attribute to menus portaled into `document.body`, and `editor-chrome.css` explicitly binds surface, text, border, and control colors inside floating menus/popovers to theme tokens so controls like "Repeat rows" remain legible in dark themes.
+
 ## [1.3.0] — 2026-12-20
 
 Minor release focused on editing reliability, usability, complete interactive support for v1.2.0 blocks, and finishing both-axis table cell merging/splitting without breaking `1.x` compatibility.

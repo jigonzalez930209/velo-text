@@ -40,13 +40,30 @@ function canonicalizeInlineIds(root: RootNode): void {
         }
         for (let ri = 0; ri < b.rows.length; ri++) {
           const row = b.rows[ri]!;
-          row.id = `${b.id}_r${ri}`;
+          const oldRowId = row.id;
+          const nextRowId = `${b.id}_r${ri}`;
+          if (b.repeat?.templateRowId === oldRowId) {
+            b.repeat.templateRowId = nextRowId;
+          }
+          row.id = nextRowId;
           let ci = 0;
           for (const cell of row.cells) {
             cell.id = `${b.id}_r${ri}c${ci}`;
             ci += cell.colSpan ?? 1;
             walkBlocks(cell.blocks);
           }
+        }
+        // Self-heal stale repeat.templateRowId (e.g. from older 1.3.0 saves).
+        if (b.repeat && !b.rows.some((r) => r.id === b.repeat!.templateRowId)) {
+          const aliasPrefix = `${b.repeat.alias}.`;
+          const hasVar = (row: typeof b.rows[number], prefix?: string): boolean =>
+            row.cells.some((c) => c.blocks.some((bl) =>
+              (bl.type === "paragraph" || bl.type === "heading" || bl.type === "quote")
+              && bl.children.some((inl) => inl.type === "variable" && (!prefix || inl.path.startsWith(prefix))),
+            ));
+          const healed = b.rows.find((r) => hasVar(r, aliasPrefix))
+            ?? b.rows.find((r) => !r.header && hasVar(r));
+          if (healed) b.repeat.templateRowId = healed.id;
         }
       } else if (b.type === "columns") {
         for (const col of b.columns) walkBlocks(col.blocks);
