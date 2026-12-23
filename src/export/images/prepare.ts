@@ -1,6 +1,10 @@
 import type { PortableDocument } from "../../core/model/types.js";
 import { umToPx } from "../layout/units.js";
-import { decodeImageForPdf, type DecodedImage } from "../pdf/image.js";
+import { sniffImage } from "../../assets/sniff/index.js";
+import { decodeImageForPdf, rasterizeSvg, SVG_RASTER_PX, type DecodedImage } from "../pdf/image.js";
+import { encodePng } from "./png-encode.js";
+import { loadSvg, rasterize } from "./svg/index.js";
+import { decodeWebp } from "./webp/index.js";
 import { decodeViaBitmap } from "./rasterize.js";
 
 export interface PreparedAsset {
@@ -21,7 +25,7 @@ export function targetEmbedPx(origW: number, origH: number, widthUm: number, hei
 
 /**
  * Decode for PDF XObjects. Keep source pixels as-is (no downscale).
- * JPEG is DCT passthrough; PNG/WebP become RGB only when the PDF writer needs it.
+ * JPEG is DCT passthrough, SVG stays vector, PNG/WebP become RGB.
  */
 export async function prepareExportImages(
   _doc: PortableDocument,
@@ -30,10 +34,27 @@ export async function prepareExportImages(
   const out: Record<string, PreparedAsset> = {};
   for (const [id, ref] of Object.entries(assets)) {
     let decoded = await decodeImageForPdf(ref.data, ref.mediaType);
-    if (!decoded || (!decoded.rgb && !decoded.jpeg) || decoded.widthPx === 0) {
+    if (!decoded || (!decoded.rgb && !decoded.jpeg && !decoded.svg) || decoded.widthPx === 0) {
       decoded = await decodeViaBitmap(ref.data);
     }
     out[id] = { id, mediaType: ref.mediaType, data: ref.data, decoded };
   }
   return out;
+}
+
+/** A PNG of an SVG or WebP image, for formats that do not take them. Null when it cannot be read. */
+export async function toPng(data: Uint8Array, mediaType: string): Promise<Uint8Array | null> {
+  try {
+    if ((sniffImage(data).mediaType ?? mediaType) === "image/webp") {
+      const { width, height, rgb, alpha } = decodeWebp(data);
+      return await encodePng(width, height, rgb, alpha);
+    }
+    const scene = await loadSvg(data);
+    const drawn = scene.unsupported.length ? await rasterizeSvg(data) : null;
+    if (drawn?.rgb) return await encodePng(drawn.widthPx, drawn.heightPx, drawn.rgb, drawn.alpha);
+    const { width, height, rgb, alpha } = rasterize(scene, SVG_RASTER_PX);
+    return await encodePng(width, height, rgb, alpha);
+  } catch {
+    return null;
+  }
 }

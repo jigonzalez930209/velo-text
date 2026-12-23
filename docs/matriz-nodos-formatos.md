@@ -13,8 +13,8 @@ Product columns: **Web + PDF + ODT + DOCX**. This table is the source of truth f
 | columns | ✅ `.pde-columns`, gapUm UI | ✅ celdas lado a lado | ⚠️ table-like | ⚠️ w:tbl | `createColumns` |
 | image block PNG | ✅ resize (nw/se), align, replace, caption vivo | ✅ XObject + downscale | ✅ draw:image | ✅ wp:inline | 96 dpi de µm |
 | image block JPEG | ✅ | ✅ DCT passthrough | ✅ | ✅ | — |
-| image block WebP | ✅ | ⚠️ no raster | ⚠️ | ⚠️ +placeholder PNG | — |
-| image block SVG | ✅ sanitized | ⚠️ no raster | ⚠️ | ⚠️ +placeholder PNG | — |
+| image block WebP | ✅ | ✅ decoded | ✅ | ✅ as PNG | — |
+| image block SVG | ✅ sanitized | ✅ vector | ✅ | ✅ as PNG | No filters, patterns or embedded bitmaps |
 | inline-image | ✅ dims preservadas | ⚠️ | ⚠️ | ⚠️ | — |
 | variable `{{path}}` | ✅ chip editable + live preview | ✅ materialized | ✅ | ✅ | valueType preservado |
 | variable \| format / fallback ?? | ✅ Intl | ✅ text | ✅ | ✅ | locale explícito |

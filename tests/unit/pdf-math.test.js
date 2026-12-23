@@ -162,7 +162,7 @@ test("pdf: writer renders equations and embeds png", async () => {
   assert(text.includes("/F2"), "Symbol font registered");
   assert(text.includes("/XObject"), "image XObject");
   assert(text.includes("/F3"), "Helvetica-Oblique for math");
-  assert(text.includes(" re B\n"), "math chip box");
+  assert(!text.includes(" re B\n"), "no box around formulas");
   assert(total > 500);
 });
 

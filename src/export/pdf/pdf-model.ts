@@ -61,6 +61,8 @@ export interface PdfLine {
   sizePt: number;
   align: "left" | "center" | "right" | "justify";
   style: string;
+  /** Extra left offset (pt): quotes, and the wrapped lines of lists and callouts. */
+  indentPt?: number;
   /**
    * Vertical space the page flow gave this line, around its baseline (pt).
    * Backgrounds (code, callouts) fill exactly this band, so they join without gaps.

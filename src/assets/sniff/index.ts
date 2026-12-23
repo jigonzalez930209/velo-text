@@ -34,9 +34,9 @@ export function sniffImage(bytes: Uint8Array, declared?: string): SniffResult {
       return { mediaType, valid: true };
     }
   }
-  // SVG: empieza con <svg o <?xml
-  const head = new TextDecoder().decode(bytes.slice(0, 200)).trimStart();
-  if (head.startsWith("<svg") || head.startsWith("<?xml")) {
+  // SVG: <svg or <?xml, maybe after a comment or a DOCTYPE
+  const head = new TextDecoder().decode(bytes.slice(0, 4096)).trimStart();
+  if (head.startsWith("<svg") || head.startsWith("<?xml") || (/^<!(?:--|DOCTYPE)/i.test(head) && /<svg[\s>/]|DOCTYPE\s+svg/i.test(head))) {
     const mediaType: MediaType = "image/svg+xml";
     if (declared && declared !== mediaType) return { mediaType, valid: false, reason: "mime-mismatch" };
     return { mediaType, valid: true };

@@ -1,5 +1,7 @@
 # Model, schema, ops, equations
 
+Writing a new document? `markdownToDocument(markdown)` builds this JSON for you ([markdown.md](markdown.md)).
+
 ## Envelope
 
 ```ts
@@ -24,9 +26,9 @@ Default page: A4 `210_000 × 297_000` µm, margins `20_000`. Default locale: `es
 
 ## Blocks and inlines
 
-**Blocks:** `paragraph` (`align?`: left/center/right/justify), `heading` (1–6), `quote`, `list` (ordered/unordered), `table`, `columns`, `image` (`align?`: left/center/right, `widthUm`/`heightUm`, `assetId`, `alt?`), `page-break`, `horizontal-rule`, `equation-block`.
+**Blocks:** `paragraph` (`align?`: left/center/right/justify), `heading` (1–6), `quote`, `list` (ordered/unordered), `table`, `columns`, `image` (`align?`: left/center/right, `widthUm`/`heightUm`, `assetId`, `alt?`), `page-break`, `horizontal-rule`, `equation-block`, `code-block`, `callout`, `section-break`, `table-of-contents`, `conditional`, `loop`.
 
-**Inlines:** `text` (+ `marks`), `variable` (atomic), `link`, `inline-image`, `hard-break`, `equation`.
+**Inlines:** `text` (+ `marks`), `variable` (atomic), `link`, `inline-image`, `hard-break`, `equation`, `footnote-ref`.
 
 ```ts
 { type: "variable", id, path: "customer.city", source: "{{customer.city}}", valueType: "string" }
@@ -61,9 +63,9 @@ Inject `IdGenerator` and `Clock` (tests use a fixed clock).
 
 ## Equations
 
-Subset only: `\frac`, `\sqrt`, `^`/`_`, greek. `MAX_LATEX_LENGTH = 2000`. Block `\input`, `\def`; braces must balance.
+Typeset by MathJax 4 (AMS, matrices, `cases`, `\ce{}` chemistry, color…). `MAX_LATEX_LENGTH = 2000`; commands that define macros or load content (`\def`, `\input`, `\href`) are rejected.
 
-- `validateLatex` → `{ valid, errors }`
-- `latexToHtml` (frac/sqrt spans), `latexToPlainText` (PDF fallback `$latex$`)
-- `equationCss`
+- `validateLatex(latex)` → `{ valid, errors }`
+- `latexToHtml` (SVG), `latexToMathml`, `latexToOmml`, `latexToPlainText`, `renderLatex` (metrics)
+- In the browser `await loadMathEngine()` before calling these; on Node they work right away
 - Nodes: `type: "equation"` inline (`display?`), `type: "equation-block"`

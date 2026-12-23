@@ -30,7 +30,7 @@ export function formatValue(value: unknown, format: string | undefined, locale =
     const str = String(value);
     return str.length > MAX_VALUE_LENGTH ? str.slice(0, MAX_VALUE_LENGTH) : str;
   }
-  const [name, arg] = format.split(":");
+  const [name, arg] = format.split(":").map((s) => s.trim());
   try {
     switch (name) {
       case "currency": {
@@ -49,6 +49,13 @@ export function formatValue(value: unknown, format: string | undefined, locale =
       case "date": {
         const d = value instanceof Date ? value : new Date(value as string);
         if (Number.isNaN(d.getTime())) return String(value);
+        // "2026-12-23" is a calendar day, not midnight UTC: no time zone may shift it.
+        const day = typeof value === "string" ? value.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/) : null;
+        if (day) {
+          if (arg === "dd/MM/yyyy") return `${day[3]}/${day[2]}/${day[1]}`;
+          if (arg === "yyyy-MM-dd") return day[0];
+          return new Intl.DateTimeFormat(locale, { timeZone: "UTC" }).format(d);
+        }
         if (arg) {
           const dd = String(d.getDate()).padStart(2, "0");
           const MM = String(d.getMonth() + 1).padStart(2, "0");

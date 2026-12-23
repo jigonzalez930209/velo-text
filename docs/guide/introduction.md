@@ -2,7 +2,7 @@
 
 **velo-text** is a portable document library: one JSON AST, one editor, one export API for **PDF, ODT, and DOCX**. The only runtime dependency is MathJax (LaTeX).
 
-Current version: **`1.3.1`** — `pnpm add velo-text`. The API is not frozen. Install and token steps: [Publish to npm](/guide/publish). What is done vs next: [Roadmap](/guide/roadmap).
+Current version: **`1.4.0`** — `pnpm add velo-text`. The API is not frozen. Install and token steps: [Publish to npm](/guide/publish). What is done vs next: [Roadmap](/guide/roadmap).
 
 ## What it is
 
@@ -14,7 +14,7 @@ Current version: **`1.3.1`** — `pnpm add velo-text`. The API is not frozen. In
 
 ## What it is not (yet)
 
-Real-time collaboration, import of arbitrary Word/LibreOffice files, embedded TTF in PDF, or pixel-perfect Word layout. PostgreSQL and S3 are **ports** (SQL + SigV4), not bundled drivers. See [Roadmap](/guide/roadmap).
+Real-time collaboration, import of arbitrary Word/LibreOffice files, or pixel-perfect Word layout. PostgreSQL and S3 are **ports** (SQL + SigV4), not bundled drivers. See [Roadmap](/guide/roadmap).
 
 ## Dependency contract
 
@@ -26,7 +26,8 @@ The same code runs on the **server** (Node: export, backend fill) and on the **c
 
 | If you want… | Go to |
 | --- | --- |
-| Install and first export | This page, then [Export](/guide/export) |
+| Install and first export | This page, then [Markdown syntax](/guide/markdown) |
+| Use it from an AI agent | [MCP server](/guide/mcp) |
 | Mental model | [Architecture](/guide/architecture) → [Data model](/guide/model) |
 | Mount the editor | [Editor](/guide/editor) → [Adapters](/guide/adapters) |
 | Fill `{{vars}}` | [Template engine](/guide/template) · [Backend slots](/guide/api-report) |
@@ -53,27 +54,20 @@ pnpm run docs:dev       # VitePress + playground at /playground/
 ## Minimal export
 
 ```ts
-import { createDocument, createIdGenerator, exportDocument } from "velo-text";
-import { createBufferSink } from "velo-text/backend";
+import { toPdf } from "velo-text/render";
 
-const doc = createDocument({ idGenerator: createIdGenerator("doc") });
-doc.root.children.push({
-  type: "paragraph",
-  id: "p1",
-  children: [
-    { type: "text", id: "t1", text: "Hello " },
-    { type: "variable", id: "v1", path: "name", source: "{{name}}", valueType: "string" },
-  ],
-});
-
-const { sink, getBuffer } = createBufferSink();
-await exportDocument({
-  document: doc,
-  data: { name: "Ada" },
-  format: "pdf",
-  sink,
-  options: { deterministic: true },
-});
+const pdf = await toPdf("# Hello {{name}}", { name: "Ada" }); // Uint8Array
 ```
+
+`toDocx` and `toOdt` work the same way. See the [Markdown syntax](/guide/markdown) and the [short API](/guide/render).
+
+From the terminal:
+
+```bash
+npx velo-text init
+npx velo-text render invoice.md -d invoice.json -o invoice.pdf
+```
+
+From an AI agent: [MCP server](/guide/mcp).
 
 Mounting a visual editor: [Editor](/guide/editor). CSS: `velo-text/themes/base.css` and `velo-text/themes/components.css`.

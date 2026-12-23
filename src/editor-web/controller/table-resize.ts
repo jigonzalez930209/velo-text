@@ -103,6 +103,9 @@ function placeColHandles(s: EditorState, table: HTMLTableElement, layer: HTMLEle
 
 function applyColPair(table: HTMLTableElement, node: TableNode, i: number): void {
   const cols = table.querySelectorAll("colgroup col");
+  // Widths set by hand win over fitting the content.
+  table.removeAttribute("data-width");
+  if (node.style) delete node.style.width;
   for (const idx of [i, i + 1]) {
     const col = node.columns[idx];
     const el = cols[idx] as HTMLElement | undefined;

@@ -3,6 +3,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export type SkillInstallTargets = {
+  /** `.claude/skills` (Claude Code). */
+  claude?: boolean;
   cursor: boolean;
   agents: boolean;
 };
@@ -30,6 +32,7 @@ export function skillSourceDir(pkgRoot: string): string {
 
 export function destDirs(projectRoot: string, targets: SkillInstallTargets): string[] {
   const out: string[] = [];
+  if (targets.claude) out.push(path.join(projectRoot, ".claude", "skills", "velo-text"));
   if (targets.cursor) out.push(path.join(projectRoot, ".cursor", "skills", "velo-text"));
   if (targets.agents) out.push(path.join(projectRoot, ".agents", "skills", "velo-text"));
   return out;
@@ -51,6 +54,6 @@ export function installSkill(
       written.push(to);
     }
   }
-  if (written.length === 0) throw new Error("no install targets (use --cursor and/or --agents)");
+  if (written.length === 0) throw new Error("no install targets (use --claude, --cursor or --agents)");
   return { packageRoot: pkgRoot, written };
 }

@@ -1,5 +1,7 @@
+import { pdfImageDisplayPt } from "./image-size.js";
+export { pdfImageDisplayPt };
 import type { HeaderFooterZone, HeadingNode, InlineNode, PortableDocument, SectionSettings } from "../../core/model/types.js";
-import { parseMath } from "./equation.js";
+import { MATH_PAD_X, parseMath } from "./equation.js";
 import type { PdfHeadingAnchor, PdfLine, PdfPage, PdfTocLink, PdfUriLink, Segment } from "./pdf-model.js";
 import { pdfPageMetrics } from "./page-metrics.js";
 import { emitTable, inlineToSegments, lineVerticalExtent } from "./layout-table.js";
@@ -12,28 +14,6 @@ import { tokenizeLine } from "../../core/code-highlight/index.js";
 import { pdfDocFaceForMarks } from "../../fonts/catalog.js";
 import { CODE_STYLE, calloutStyle } from "../rich-style.js";
 import type { ListNode } from "../../core/model/types.js";
-
-/** Fit an image into the page content box without overflowing. */
-export function pdfImageDisplayPt(
-  widthUm: number,
-  heightUm: number,
-  maxWidthPt: number,
-  maxHeightPt: number,
-): { wPt: number; hPt: number } {
-  const wUm = widthUm > 0 ? widthUm : 150000;
-  const hUm = heightUm > 0 ? heightUm : 90000;
-  let wPt = Math.max(8, (wUm / 25400) * 72);
-  let hPt = Math.max(8, (hUm / 25400) * 72);
-  if (wPt > maxWidthPt && wPt > 0) {
-    hPt *= maxWidthPt / wPt;
-    wPt = maxWidthPt;
-  }
-  if (hPt > maxHeightPt && hPt > 0) {
-    wPt *= maxHeightPt / hPt;
-    hPt = maxHeightPt;
-  }
-  return { wPt, hPt };
-}
 
 /**
  * Page number of each heading as the PDF paginates the document. DOCX and ODT
@@ -75,20 +55,26 @@ export function buildPdfPages(source: PortableDocument): PdfPage[] {
   let activeMarginRightPt = m.marginRightPt;
   let activeMaxWidth = maxWidth;
 
-  const wrap = (segs: Segment[], align: string, style: string, baseSize: number, maxW = activeMaxWidth): void => {
+  /** `indentPt` shifts every line; `hangPt` only the ones after the first. */
+  const wrap = (segs: Segment[], align: string, style: string, baseSize: number, opts: { indentPt?: number; hangPt?: number } = {}): void => {
     const from = lines.length;
+    const lineIndent = (): number => (opts.indentPt ?? 0) + (lines.length > from ? opts.hangPt ?? 0 : 0);
     let cur: Segment[] = [];
     let curW = 0;
     const flushLine = () => {
       if (cur.length) {
         const sizePt = Math.max(baseSize, ...cur.map((s) => s.kind === "text" ? s.sizePt : 0));
-        lines.push({ segments: cur, yPt: 0, sizePt, align: align as never, style });
+        const indentPt = lineIndent();
+        lines.push({ segments: cur, yPt: 0, sizePt, align: align as never, style, ...(indentPt ? { indentPt } : {}) });
       }
       cur = [];
       curW = 0;
     };
     const push = (seg: Segment, w: number): void => {
-      if (curW + w > maxW && cur.length) flushLine();
+      if (curW + w > activeMaxWidth - lineIndent() && cur.length) {
+        flushLine();
+        if (seg.kind === "text" && !seg.text.trim()) return; // no leading space on a new line
+      }
       cur.push(seg);
       curW += w;
     };
@@ -98,8 +84,8 @@ export function buildPdfPages(source: PortableDocument): PdfPage[] {
           if (!part) continue;
           push({ ...s, text: part }, segmentWidthPt(part, s.sizePt, s.face));
         }
-      } else if (s.kind === "math") push(s, s.math.widthPt + 8);
-      else push(s, 0);
+      } else if (s.kind === "math") push(s, s.math.widthPt + MATH_PAD_X * 2);
+      else flushLine(); // hard break
     }
     flushLine();
     if (lines.length > from) lines[lines.length - 1]!.style = `${style} last`;
@@ -123,7 +109,9 @@ export function buildPdfPages(source: PortableDocument): PdfPage[] {
   for (const b of doc.root.children) {
     if (b.type === "paragraph" || b.type === "quote") {
       const from = lines.length;
-      wrap(inlineToSegments(b.children as never, 11), (b as { align?: string }).align ?? "left", b.type, 11);
+      const segs = inlineToSegments(b.children as never, 11);
+      if (b.type === "quote") for (const s of segs) if (s.kind === "text") s.color ??= "#555555";
+      wrap(segs, (b as { align?: string }).align ?? "left", b.type, 11, { indentPt: b.type === "quote" ? 12 : 0 });
       // Footnotes referenced here: laid out once (wrapped, links kept) and
       // attached to the line so the page that holds it also holds the note.
       const fnRefs = (b.children ?? []).filter((c) => (c as { type: string }).type === "footnote-ref");
@@ -135,7 +123,7 @@ export function buildPdfPages(source: PortableDocument): PdfPage[] {
         }
         if (lines.length > from) lines[lines.length - 1]!.style += ` fn:${fnId}`;
       }
-    } else if (b.type === "heading") wrap(inlineToSegments(b.children as never, 20 - b.level * 2, { headingBold: true }), "left", `heading ${b.id} ${b.level}`, 20 - b.level * 2);
+    } else if (b.type === "heading") wrap(inlineToSegments(b.children as never, 20 - b.level * 2, { headingBold: true }), b.align ?? "left", `heading ${b.id} ${b.level}`, 20 - b.level * 2);
     else if (b.type === "list") {
       // Nested lists are indented with spaces in the body font (lines carry no indent of their own).
       const emitList = (list: ListNode, depth: number): void => {
@@ -147,7 +135,8 @@ export function buildPdfPages(source: PortableDocument): PdfPage[] {
               [{ kind: "text", text: `${pad}    `, sizePt: 11, face: "Fa" }, ...inlineToSegments(it.content as never, 11)],
               "left",
               `list-task ${it.checked ? "checked" : "unchecked"}${depth ? ` indent-${depth}` : ""}`,
-              11
+              11,
+              { hangPt: segmentWidthPt(`${pad}    `, 11, "Fa") },
             );
             // Only the first line of a wrapped task carries the checkbox.
             for (let i = from + 1; i < lines.length; i++) lines[i]!.style = lines[i]!.style.replace("list-task", "task-cont");
@@ -155,7 +144,7 @@ export function buildPdfPages(source: PortableDocument): PdfPage[] {
             // Glyphs every embedded document font has (U+25E6 ◦ is missing from Liberation/Noto subsets).
             const bullets = ["\u2022", "\u2013", "\u00B7"];
             const prefix = list.kind === "ordered" ? `${idx + 1}. ` : `${bullets[depth % 3]}  `;
-            wrap([{ kind: "text", text: pad + prefix, sizePt: 11, face: "Fa" }, ...inlineToSegments(it.content as never, 11)], "left", "list", 11);
+            wrap([{ kind: "text", text: pad + prefix, sizePt: 11, face: "Fa" }, ...inlineToSegments(it.content as never, 11)], "left", "list", 11, { hangPt: segmentWidthPt(pad + prefix, 11, "Fa") });
           }
           if (it.nested) emitList(it.nested, depth + 1);
         });
@@ -269,12 +258,20 @@ export function buildPdfPages(source: PortableDocument): PdfPage[] {
         style: `callout-title ${variant} ${b.id} start`,
       });
 
+      const row = (lead: string, segs: Segment[]): void => {
+        const text = `  ${lead}`;
+        wrap([{ kind: "text", text, sizePt: 10, face: "Fa" }, ...segs], "left", `callout-line ${variant} ${b.id}`, 10, { hangPt: segmentWidthPt(text, 10, "Fa") });
+      };
+      const listRows = (list: ListNode, depth: number): void => list.items.forEach((it, i) => {
+        const marker = it.checked !== undefined ? (it.checked ? "[x] " : "[ ] ") : list.kind === "ordered" ? `${i + 1}. ` : "\u2022  ";
+        row("    ".repeat(depth) + marker, inlineToSegments(it.content as never, 10));
+        if (it.nested) listRows(it.nested, depth + 1);
+      });
       for (const child of b.children ?? []) {
-        if (child.type === "paragraph" || child.type === "quote") {
-          const segs = inlineToSegments(child.children as never, 10);
-          const indentedSegs: Segment[] = [{ kind: "text", text: "  ", sizePt: 10, face: "Fa" }, ...segs];
-          wrap(indentedSegs, "left", `callout-line ${variant} ${b.id}`, 10);
-        }
+        if (child.type === "paragraph" || child.type === "quote") row("", inlineToSegments(child.children as never, 10));
+        else if (child.type === "heading") row("", inlineToSegments(child.children as never, 11, { headingBold: true }));
+        else if (child.type === "list") listRows(child, 0);
+        else if (child.type === "code-block") for (const text of child.code.split("\n")) row("", [{ kind: "text", text: text || " ", sizePt: 9, face: monoFace(false) }]);
       }
       lines[lines.length - 1]!.style += " end";
     }
@@ -310,11 +307,11 @@ export function buildPdfPages(source: PortableDocument): PdfPage[] {
 
   /** Clickable areas of the line's links (left-aligned text lines). */
   const collectUriLinks = (line: PdfLine, yPt: number): void => {
-    let segX = curMarginLeftPt;
+    let segX = curMarginLeftPt + (line.indentPt ?? 0);
     for (const seg of line.segments) {
       const segW = seg.kind === "text"
         ? segmentWidthPt(seg.text, seg.sizePt, seg.face)
-        : (seg.kind === "math" ? seg.math.widthPt + 8 : (seg.kind === "rule" ? seg.widthPt : 0));
+        : (seg.kind === "math" ? seg.math.widthPt + MATH_PAD_X * 2 : (seg.kind === "rule" ? seg.widthPt : 0));
       if (seg.kind === "text" && seg.linkHref) {
         curUriLinks.push({ rectPt: [segX, yPt - 2, segX + segW, yPt + seg.sizePt + 2], uri: seg.linkHref });
       }
@@ -362,6 +359,10 @@ export function buildPdfPages(source: PortableDocument): PdfPage[] {
     if (y - heightPt < curEffectiveBottomPt + curFootnoteReservePt) startPage();
   };
   let tableRow = -1;
+  let headingId: string | undefined;
+  /** Header rows of the current table, drawn again when it goes on to another page. */
+  let headerRows: PdfLine[] = [];
+  let headerHeightPt = 0;
   for (const line of lines) {
     for (const m of line.style.matchAll(/ fn:(\S+)/g)) {
       const fnId = m[1]!;
@@ -407,6 +408,8 @@ export function buildPdfPages(source: PortableDocument): PdfPage[] {
       continue;
     }
     if (line.style === "table-top") {
+      headerRows = [];
+      headerHeightPt = 0;
       cur.push({ line, yPt: y });
       continue;
     }
@@ -414,10 +417,22 @@ export function buildPdfPages(source: PortableDocument): PdfPage[] {
       const parts = line.style.split(" ");
       const ri = Number(parts[3]);
       const rowH = Number(parts[5]) || 30;
+      const isHeader = parts.includes("hdr");
       if (ri !== tableRow) {
+        const page = pages.length;
         need(rowH);
         tableRow = ri;
+        // Not worth it when the header would take most of the page.
+        if (pages.length > page && !isHeader && line.style.startsWith("table-cell") && headerHeightPt + rowH < y / 2) {
+          let top = y;
+          for (const h of headerRows) {
+            cur.push({ line: h, yPt: top });
+            if (h.style.startsWith("table-row-end")) top -= Number(h.style.split(" ")[1]) || 30;
+          }
+          y = top;
+        }
       }
+      if (isHeader) headerRows.push(line);
       cur.push({ line, yPt: y });
       continue;
     }
@@ -428,6 +443,10 @@ export function buildPdfPages(source: PortableDocument): PdfPage[] {
     } else if (line.style.startsWith("table-row-end")) {
       const rowH = Number(line.style.split(" ")[1]) || 30;
       cur.push({ line, yPt: y });
+      if (headerRows.length && !headerRows[headerRows.length - 1]!.style.startsWith("table-row-end") && headerRows.includes(cur[cur.length - 2]!.line)) {
+        headerRows.push(line);
+        headerHeightPt += rowH;
+      }
       y -= rowH;
       tableRow = -1;
     } else if (line.style.startsWith("image ")) {
@@ -443,9 +462,13 @@ export function buildPdfPages(source: PortableDocument): PdfPage[] {
       const ext = lineVerticalExtent(line, 16);
       // " end" closes a boxed block (code, callout): its background stops there
       // and the block gets the extra space a paragraph would.
-      const blockEnd = line.style.endsWith(" end");
+      const blockEnd = line.style.endsWith(" end") || line.style === "quote last";
       const paraGap = blockEnd ? 8 : line.style.endsWith(" last") ? 4 : 2;
-      const padTop = / start( |$)/.test(line.style) ? 4 : 0;
+      const isHeading = line.style.startsWith("heading ");
+      // A heading sits closer to its own text than to what came before, and never ends a page.
+      if (isHeading || (line.style.startsWith("callout-title") && !blockEnd)) need(HEADING_SPACE_PT + ext.above + ext.below + paraGap + 20);
+      const padTop = / start( |$)/.test(line.style) ? 4 : isHeading && cur.length && headingId !== line.style.split(" ")[1] ? HEADING_SPACE_PT : 0;
+      headingId = isHeading ? line.style.split(" ")[1] : undefined;
       const cost = padTop + ext.above + ext.below + paraGap;
       need(cost);
       y -= padTop + ext.above;
@@ -559,6 +582,8 @@ export function buildPdfPages(source: PortableDocument): PdfPage[] {
   return pages;
 }
 
+const HEADING_SPACE_PT = 8;
+
 /** Code font (Liberation Mono, embedded like every document font). */
 function monoFace(bold: boolean): PdfFace {
   return pdfDocFaceForMarks(bold, false, "mono") ?? "Fa";
@@ -582,7 +607,13 @@ function wrapSegments(segs: Segment[], maxW: number): Segment[][] {
   for (const s of segs) {
     if (s.kind === "text") {
       for (const part of s.text.split(/(\s+)/)) if (part) push({ ...s, text: part }, segmentWidthPt(part, s.sizePt, s.face));
-    } else if (s.kind === "math") push(s, s.math.widthPt + 8);
+    } else if (s.kind === "math") push(s, s.math.widthPt + MATH_PAD_X * 2);
+    else if (cur.length) {
+      // hard break
+      out.push(cur);
+      cur = [];
+      curW = 0;
+    }
   }
   if (cur.length) out.push(cur);
   return out.map(mergeRuns);

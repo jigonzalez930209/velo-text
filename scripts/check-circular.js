@@ -14,6 +14,9 @@ const ENTRYPOINTS = [
   "src/export/index.ts",
   "src/editor-web/index.ts",
   "src/api-report/index.ts",
+  "src/markdown/index.ts",
+  "src/render/index.ts",
+  "src/mcp/server.ts",
 ];
 
 function collectFiles(dir) {

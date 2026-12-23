@@ -204,9 +204,9 @@ export function parseMath(latex: string, baseSizePt = 11, opts: { display?: bool
   };
 }
 
-/** Padding of the PDF math chip, shared by paint and line layout. */
-export const MATH_CHIP_PAD_X = 5;
-export const MATH_CHIP_PAD_Y = 8;
+/** Room around a formula inside a line, shared by paint and line layout. */
+export const MATH_PAD_X = 1.5;
+const MATH_PAD_Y = 3;
 
 export function mathVisualExtents(math: MathBox): { abovePt: number; belowPt: number; innerH: number } {
   let top = math.ascentPt;
@@ -223,8 +223,8 @@ export function mathVisualExtents(math: MathBox): { abovePt: number; belowPt: nu
   }
   const innerH = Math.max(14, top + bot);
   return {
-    abovePt: top + MATH_CHIP_PAD_Y,
-    belowPt: bot + MATH_CHIP_PAD_Y,
+    abovePt: top + MATH_PAD_Y,
+    belowPt: bot + MATH_PAD_Y,
     innerH,
   };
 }

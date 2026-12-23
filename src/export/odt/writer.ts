@@ -2,13 +2,15 @@
  * OdtWriter — Phase 8
  * ODF 1.3: mimetype STORE first, META-INF/manifest.xml, content.xml, styles.xml, meta.xml, settings.xml
  */
+import { cellVAlign } from "../../core/model/table-look.js";
+import { cellFillHex, columnShares, styledCellBlocks } from "../table-style.js";
+import { OdtTableStyles } from "./table-styles.js";
 import { loadExportAssets } from "../assets.js";
 import { XmlWriter } from "../xml/writer.js";
 import { ZipWriter } from "../zip/zipWriter.js";
 import { ODT_DEFAULT_SIZE_PT, writeFormulaFrame, writeFormulaManifest, writeFormulaParts, type OdtFormula } from "./formula.js";
 import type { PortableDocument, BinarySink, Clock, TableNode } from "../../core/model/types.js";
 import { buildGrid } from "../../core/model/table-grid.js";
-import { prepareExportImages } from "../images/prepare.js";
 import { isAllowedUri } from "../rich-style.js";
 import {
   ODT_STYLE_NAMESPACES,
@@ -60,7 +62,8 @@ export class OdtWriter {
    */
   private pendingMaster: { master?: string; pageNumber?: number; breakBefore?: boolean } | null = null;
   /** Automatic paragraph styles carrying a master page or a page break. */
-  private masterStyles = new Map<string, { parent: string; master?: string; pageNumber?: number; breakBefore?: boolean }>();
+  private masterStyles = new Map<string, { parent: string; master?: string; pageNumber?: number; breakBefore?: boolean; align?: string }>();
+  private tableStyles = new OdtTableStyles();
   private notes: OdtFootnotes = { marks: new Map(), written: new Set() };
   private inFootnote = false;
   private headingPages: Map<string, number> | null = null;
@@ -92,8 +95,7 @@ export class OdtWriter {
     for (const [id, asset] of Object.entries(assets ?? {})) {
       if (asset.data) input[id] = { id, mediaType: asset.mediaType, data: asset.data };
     }
-    const prepared = await prepareExportImages(document, input);
-    for (const [id, asset] of Object.entries(prepared)) {
+    for (const [id, asset] of Object.entries(input)) {
       const ext = asset.mediaType.split("/")[1]!.replace("svg+xml", "svg");
       zip.add(`Pictures/${id}.${ext}`, asset.data);
     }
@@ -115,6 +117,7 @@ export class OdtWriter {
     this.sectionIndex = 0;
     this.pendingMaster = null;
     this.masterStyles = new Map();
+    this.tableStyles = new OdtTableStyles();
     this.notes = { marks: footnoteMarks(doc), written: new Set() };
     this.inFootnote = false;
     this.headingPages = doc.root.children.some((b) => b.type === "table-of-contents") ? headingPageNumbers(doc) : null;
@@ -125,12 +128,17 @@ export class OdtWriter {
    * Paragraph style for a block: the base one, or — right after a section
    * break — an automatic style that also switches the master page.
    */
-  private paraStyle(base: string): string {
-    if (!this.pendingMaster || this.inFootnote) return base;
+  private paraStyle(base: string, align?: unknown): string {
+    const own = align === "center" || align === "right" || align === "justify" ? align : undefined;
+    if (!this.pendingMaster || this.inFootnote) {
+      if (!own) return base;
+      this.masterStyles.set(`PA_${own}_${base}`, { parent: base, align: own });
+      return `PA_${own}_${base}`;
+    }
     const { master, pageNumber, breakBefore } = this.pendingMaster;
     this.pendingMaster = null;
-    const name = master ? `MP_${master}_${base}` : `PB_${base}`;
-    this.masterStyles.set(name, { parent: base, master, pageNumber, breakBefore: !master && breakBefore });
+    const name = `${master ? `MP_${master}` : "PB"}${own ? `_${own}` : ""}_${base}`;
+    this.masterStyles.set(name, { parent: base, master, pageNumber, breakBefore: !master && breakBefore, align: own });
     return name;
   }
 
@@ -170,13 +178,16 @@ export class OdtWriter {
     w.open("office:automatic-styles");
     this.ctx.styles.write(w);
     writeCalloutAutomaticStyles(w);
+    this.tableStyles.write(w);
     for (const [name, m] of this.masterStyles) {
       const attrs: Record<string, string> = { "style:name": name, "style:family": "paragraph", "style:parent-style-name": m.parent };
       if (m.master) attrs["style:master-page-name"] = m.master;
       w.open("style:style", attrs);
       // A master page switch already starts a page; "auto" keeps counting, a number restarts it.
-      if (m.master) w.selfClose("style:paragraph-properties", { "style:page-number": m.pageNumber !== undefined ? String(m.pageNumber) : "auto" });
-      else w.selfClose("style:paragraph-properties", { "fo:break-before": "page" });
+      w.selfClose("style:paragraph-properties", {
+        ...(m.align ? { "fo:text-align": m.align === "right" ? "end" : m.align } : {}),
+        ...(m.master ? { "style:page-number": m.pageNumber !== undefined ? String(m.pageNumber) : "auto" } : m.breakBefore ? { "fo:break-before": "page" } : {}),
+      });
       w.close();
     }
     w.open("style:style", { "style:name": "Sect_TOC", "style:family": "section" }).close();
@@ -196,14 +207,14 @@ export class OdtWriter {
     switch (block.type as string) {
       case "paragraph": {
         this.contextSizePt = ODT_DEFAULT_SIZE_PT;
-        w.open("text:p", { "text:style-name": this.paraStyle(this.inFootnote ? "Footnote" : "Standard") });
+        w.open("text:p", { "text:style-name": this.paraStyle(this.inFootnote ? "Footnote" : block.tight ? "Table_Text" : "Standard", block.align) });
         for (const inl of (block.children as Array<Record<string, unknown>>) ?? []) this.writeInline(w, inl, doc);
         w.close();
         break;
       }
       case "heading": {
         const level = (block.level as number) ?? 1;
-        w.open("text:h", { "text:style-name": this.paraStyle(`Heading_${Math.min(Math.max(level, 1), 6)}`), "text:outline-level": String(level) });
+        w.open("text:h", { "text:style-name": this.paraStyle(`Heading_${Math.min(Math.max(level, 1), 6)}`, block.align), "text:outline-level": String(level) });
         // Bookmark for the table of contents links.
         if (!this.inFootnote) w.selfClose("text:bookmark", { "text:name": headingBookmark(block.id as string) });
         for (const inl of (block.children as Array<Record<string, unknown>>) ?? []) this.writeInline(w, inl, doc);
@@ -236,10 +247,12 @@ export class OdtWriter {
         writeToc(w, tocEntries(doc, Number(block.maxDepth ?? 3)), this.headingPages ?? new Map(), block, `TOC${++this.tocCount}`);
         break;
       case "table": {
-        w.open("table:table", { "table:name": block.id as string, "table:style-name": "Table1" });
-        for (const _col of (block.columns as unknown[]) ?? []) w.selfClose("table:table-column", { "table:style-name": "TableColumn" });
-        const tgrid = buildGrid(block as unknown as TableNode);
-        ((block.rows as Array<Record<string, unknown>>) ?? []).forEach((_row, ri) => {
+        const tbl = block as unknown as TableNode;
+        this.openTable(w, block.id as string, columnShares(tbl.columns.map((c) => c.widthUm)));
+        const tgrid = buildGrid(tbl);
+        const headers = tbl.rows.findIndex((r) => !r.header);
+        tbl.rows.forEach((row, ri) => {
+          if (ri === 0 && headers > 0) w.open("table:table-header-rows");
           w.open("table:table-row");
           const slots = tgrid[ri] ?? [];
           for (let c = 0; c < slots.length; c++) {
@@ -249,27 +262,29 @@ export class OdtWriter {
               w.selfClose("table:covered-table-cell");
               continue;
             }
-            const cell = slot.cell as unknown as Record<string, unknown>;
+            const fill = cellFillHex(tbl, slot.cell, ri, c);
             w.open("table:table-cell", {
-              "table:style-name": "TableCell",
-              "table:number-columns-spanned": String((cell.colSpan as number) ?? 1),
-              "table:number-rows-spanned": String((cell.rowSpan as number) ?? 1),
+              "table:style-name": this.tableStyles.cell(cellVAlign(slot.cell), fill, true),
+              "table:number-columns-spanned": String(slot.cell.colSpan ?? 1),
+              "table:number-rows-spanned": String(slot.cell.rowSpan ?? 1),
             });
-            for (const b of (cell.blocks as Array<Record<string, unknown>>) ?? []) this.writeBlock(w, b, doc);
+            this.writeCellBlocks(w, styledCellBlocks(slot.cell, row.header === true, fill), doc);
             w.close();
           }
           w.close();
+          if (ri === headers - 1) w.close();
         });
         w.close();
         break;
       }
       case "columns": {
-        w.open("table:table", { "table:name": block.id as string, "table:style-name": "Table1" });
-        for (const _col of (block.columns as unknown[]) ?? []) w.selfClose("table:table-column", { "table:style-name": "TableColumn" });
+        const cols = (block.columns as Array<Record<string, unknown>>) ?? [];
+        this.openTable(w, block.id as string, columnShares(cols.map((c) => (c.widthPct as number | undefined) ?? 100 / cols.length)));
         w.open("table:table-row");
-        for (const col of (block.columns as Array<Record<string, unknown>>) ?? []) {
-          w.open("table:table-cell", { "table:style-name": "TableCell" });
-          for (const b of (col.blocks as Array<Record<string, unknown>>) ?? []) this.writeBlock(w, b, doc);
+        for (const col of cols) {
+          const va = col.vAlign === "middle" || col.vAlign === "bottom" ? col.vAlign : "top";
+          w.open("table:table-cell", { "table:style-name": this.tableStyles.cell(va, null, false) });
+          this.writeCellBlocks(w, (col.blocks as Array<Record<string, unknown>>) ?? [], doc);
           w.close();
         }
         w.close();
@@ -303,7 +318,7 @@ export class OdtWriter {
         if (!this.inFootnote) this.pendingMaster = { ...(this.pendingMaster ?? {}), breakBefore: true };
         break;
       case "horizontal-rule":
-        w.open("text:p", { "text:style-name": "Horizontal_20_Line" }).text("---").close();
+        w.open("text:p", { "text:style-name": "Horizontal_20_Line" }).close();
         break;
       case "equation-block": {
         this.contextSizePt = ODT_DEFAULT_SIZE_PT;
@@ -318,6 +333,19 @@ export class OdtWriter {
       default:
         w.open("text:p").text(`[${block.type as string}]`).close();
     }
+  }
+
+  /** Table opening: full text width, columns by share. */
+  private openTable(w: XmlWriter, id: string, shares: number[]): void {
+    const g = (this.sections[this.sectionIndex] ?? this.sections[0]!).geometry;
+    const styles = this.tableStyles.table(g.widthUm - g.marginUm.left - g.marginUm.right, shares);
+    w.open("table:table", { "table:name": id, "table:style-name": styles.table });
+    for (const name of styles.columns) w.selfClose("table:table-column", { "table:style-name": name });
+  }
+
+  private writeCellBlocks(w: XmlWriter, blocks: Array<Record<string, unknown>>, doc: PortableDocument): void {
+    for (const b of blocks) this.writeBlock(w, b.type === "paragraph" ? { ...b, tight: true } : b, doc);
+    if (!blocks.length) w.selfClose("text:p", { "text:style-name": "Table_Text" });
   }
 
   private writeFormula(w: XmlWriter, latex: string, display: boolean): boolean {
@@ -376,9 +404,17 @@ export class OdtWriter {
     });
     w.open("office:styles");
     writeNotesConfiguration(w);
-    w.open("style:default-style", { "style:family": "paragraph" }).selfClose("style:paragraph-properties").close();
+    w.open("style:default-style", { "style:family": "paragraph" }).selfClose("style:paragraph-properties");
+    // Same body text as the PDF.
+    w.selfClose("style:text-properties", { "fo:font-family": "Arial, 'Liberation Sans', sans-serif" }).close();
     w.open("style:style", { "style:name": "Standard", "style:family": "paragraph" });
     w.selfClose("style:paragraph-properties", { "fo:margin-bottom": "0.21cm" });
+    w.close();
+    w.open("style:style", { "style:name": "Table_Text", "style:display-name": "Table Text", "style:family": "paragraph", "style:parent-style-name": "Standard" });
+    w.selfClose("style:paragraph-properties", { "fo:margin-top": "0cm", "fo:margin-bottom": "0cm" });
+    w.close();
+    w.open("style:style", { "style:name": "Horizontal_20_Line", "style:display-name": "Horizontal Line", "style:family": "paragraph", "style:parent-style-name": "Standard" });
+    w.selfClose("style:paragraph-properties", { "fo:margin-bottom": "0.4cm", "fo:border-bottom": "0.02cm solid #999999", "fo:border-top": "none", "fo:border-left": "none", "fo:border-right": "none" });
     w.close();
     writeRichNamedStyles(w);
     writeZoneStyles(w, this.sections[0]!.geometry);

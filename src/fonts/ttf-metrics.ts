@@ -7,18 +7,18 @@ import {
 
 /** Minimal TTF cmap format-4 + hmtx parser for WinAnsi widths (32–255). */
 
-function u16(buf: Uint8Array, off: number): number {
+export function u16(buf: Uint8Array, off: number): number {
   return (buf[off]! << 8) | buf[off + 1]!;
 }
-function s16(buf: Uint8Array, off: number): number {
+export function s16(buf: Uint8Array, off: number): number {
   const v = u16(buf, off);
   return v > 32767 ? v - 65536 : v;
 }
-function u32(buf: Uint8Array, off: number): number {
+export function u32(buf: Uint8Array, off: number): number {
   return ((buf[off]! << 24) | (buf[off + 1]! << 16) | (buf[off + 2]! << 8) | buf[off + 3]!) >>> 0;
 }
 
-function tableOffset(buf: Uint8Array, tag: string): number {
+export function tableOffset(buf: Uint8Array, tag: string): number {
   const n = u16(buf, 4);
   for (let i = 0; i < n; i++) {
     const o = 12 + i * 16;
@@ -27,7 +27,7 @@ function tableOffset(buf: Uint8Array, tag: string): number {
   return -1;
 }
 
-function cmapGlyph(buf: Uint8Array, cp: number): number {
+export function cmapGlyph(buf: Uint8Array, cp: number): number {
   const base = tableOffset(buf, "cmap");
   if (base < 0) return 0;
   const nSub = u16(buf, base + 2);
@@ -66,7 +66,7 @@ function cmapGlyph(buf: Uint8Array, cp: number): number {
   return 0;
 }
 
-function glyphAdvance(buf: Uint8Array, cp: number): number {
+export function glyphAdvance(buf: Uint8Array, cp: number): number {
   const maxp = tableOffset(buf, "maxp");
   const hhea = tableOffset(buf, "hhea");
   const hmtx = tableOffset(buf, "hmtx");

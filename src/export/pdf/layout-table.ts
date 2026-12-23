@@ -4,7 +4,8 @@ import type { TableNode } from "../../core/model/types.js";
 import type { TextMarks } from "../../core/model/primitives.js";
 import { DENSITY_PT, TABLE_FILLS, cellFill, cellVAlign } from "../../core/model/table-look.js";
 import { cssToHex6 } from "../../core/model/office-colors.js";
-import { parseMath, helveticaWidthPt, mathVisualExtents } from "./equation.js";
+import { cellImagePt } from "./image-size.js";
+import { MATH_PAD_X, parseMath, helveticaWidthPt, mathVisualExtents } from "./equation.js";
 import { pdfFaceForMarks } from "./fonts.js";
 import { segmentWidthPt } from "./paint.js";
 import { copyTextSeg, type PdfLine, type Segment, type TextSegment } from "./pdf-model.js";
@@ -90,14 +91,18 @@ export function wrapSegs(segs: Segment[], maxWidth: number): Segment[][] {
   const flush = () => { if (cur.length) lines.push(cur); cur = []; curW = 0; };
   for (const s of segs) {
     if (s.kind === "rule") { flush(); continue; }
-    const w = s.kind === "text" ? segmentWidthPt(s.text, s.sizePt, s.face) : s.kind === "math" ? s.math.widthPt + 8 : 0;
+    const w = s.kind === "text" ? segmentWidthPt(s.text, s.sizePt, s.face) : s.kind === "math" ? s.math.widthPt + MATH_PAD_X * 2 : 0;
     if (s.kind === "text") {
       for (const part of s.text.split(/(\s+)/)) {
         if (!part) continue;
         let rest = part;
         while (rest) {
           const pw = segmentWidthPt(rest, s.sizePt, s.face);
-          if (curW + pw > maxWidth && cur.length) { flush(); continue; }
+          if (curW + pw > maxWidth && cur.length) {
+            flush();
+            if (!rest.trim()) break; // no leading space on a new line
+            continue;
+          }
           if (pw > maxWidth && rest.length > 1) {
             let n = rest.length - 1;
             while (n > 1 && segmentWidthPt(rest.slice(0, n), s.sizePt, s.face) > maxWidth) n--;
@@ -157,6 +162,7 @@ export function emitTable(lines: PdfLine[], tbl: TableNode, maxWidth: number): v
     let h = row.heightUm ? Math.max(baseH, (row.heightUm / 25400) * 72) : baseH;
     const packed: Segment[][] = [];
     const imgs: Array<{ id: string; w: number; h: number } | null> = [];
+    const imgsLast: boolean[] = [];
     // Resolve the row against the grid: each own cell gets the width of all the
     // columns it spans; slots covered from an earlier row keep a reference to
     // the originating cell so fills and outer borders stay contiguous.
@@ -199,15 +205,18 @@ export function emitTable(lines: PdfLine[], tbl: TableNode, maxWidth: number): v
     for (const slot of slots) {
       const segs: Segment[] = [];
       let img: { id: string; w: number; h: number } | null = null;
+      let imgLast = false;
       for (const bl of slot.cell?.blocks ?? []) {
         if (bl.type === "paragraph") segs.push(...inlineToSegments(bl.children as never, 11));
         else if (bl.type === "image") {
           img = { id: bl.assetId, w: bl.widthUm ?? 40000, h: bl.heightUm ?? 20000 };
-          h = Math.max(h, Math.min(80, (img.h / 25400) * 72 + 8));
+          imgLast = segs.length > 0;
         }
       }
       const wrapped = wrapSegs(segs, Math.max(20, slot.width - 8));
-      h = Math.max(h, wrappedBlockHeight(wrapped, 14));
+      const imgH = img ? cellImagePt(img.w, img.h, slot.width).hPt + 12 : 0;
+      h = Math.max(h, imgH + (img && !segs.length ? 0 : wrappedBlockHeight(wrapped, 14)));
+      imgsLast.push(imgLast);
       packed.push(flattenWrapped(wrapped));
       imgs.push(img);
     }
@@ -219,7 +228,7 @@ export function emitTable(lines: PdfLine[], tbl: TableNode, maxWidth: number): v
       const img = imgs[si];
       const imgBits = img ? ` ${img.id} ${img.w} ${img.h}` : " - 0 0";
       const first = cell?.blocks[0] as { align?: string } | undefined;
-      const cellAlign = row.header ? "center" : (first?.align ?? "left");
+      const cellAlign = first?.align ?? (row.header ? "center" : "left");
       const fgTok = fill === TABLE_FILLS.header ? " fgW" : " fgK";
       const va = cell ? cellVAlign(cell) : "middle";
       const edgeTok = `${slot.noTop ? " no-top" : ""}${slot.noBot ? " no-bot" : ""}`;
@@ -228,7 +237,7 @@ export function emitTable(lines: PdfLine[], tbl: TableNode, maxWidth: number): v
         yPt: 0,
         sizePt: 9,
         align: cellAlign === "center" || cellAlign === "right" ? cellAlign : "left",
-        style: `table-cell ${slot.col} ${row.id} ${ri} ${slot.width} ${h} ${cellAlign} ${fillTok}${imgBits}${fgTok} va-${va}${edgeTok}${cell ? "" : " skip"}`,
+        style: `table-cell ${slot.col} ${row.id} ${ri} ${slot.width} ${h} ${cellAlign} ${fillTok}${imgBits}${fgTok} va-${va}${edgeTok}${cell ? "" : " skip"}${row.header ? " hdr" : ""}${img && imgsLast[si] ? " img-last" : ""}`,
       });
     });
     lines.push({ segments: [{ kind: "rule", widthPt: 0 }], yPt: 0, sizePt: 9, align: "left", style: `table-row-end ${h}` });

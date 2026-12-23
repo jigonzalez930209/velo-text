@@ -61,7 +61,7 @@ export class ZipWriter {
   }
 
   build(): Uint8Array {
-    const out: number[] = [];
+    const parts: Uint8Array[] = [];
     const central: Array<{ bytes: Uint8Array; offset: number }> = [];
     let offset = 0;
 
@@ -88,9 +88,9 @@ export class ZipWriter {
       writeUint16LE(localHeader, nameBytes.length);
       writeUint16LE(localHeader, 0);
       const localStart = offset;
-      out.push(...localHeader, ...nameBytes);
+      parts.push(Uint8Array.from(localHeader), nameBytes);
       offset += localHeader.length + nameBytes.length;
-      out.push(...compressed);
+      parts.push(compressed);
       offset += compressed.length;
 
       const cd: number[] = [];
@@ -117,7 +117,7 @@ export class ZipWriter {
     const centralStart = offset;
     let centralSize = 0;
     for (const c of central) {
-      out.push(...c.bytes);
+      parts.push(c.bytes);
       offset += c.bytes.length;
       centralSize += c.bytes.length;
     }
@@ -130,8 +130,14 @@ export class ZipWriter {
     writeUint32LE(eocd, centralSize);
     writeUint32LE(eocd, centralStart);
     writeUint16LE(eocd, 0);
-    out.push(...eocd);
-    return new Uint8Array(out);
+    parts.push(Uint8Array.from(eocd));
+    const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+    let at = 0;
+    for (const p of parts) {
+      out.set(p, at);
+      at += p.length;
+    }
+    return out;
   }
 
   async writeToSink(sink: BinarySink): Promise<number> {

@@ -1,5 +1,5 @@
-# Public API Report — velo-text v1.3.1
-Generated: 2026-12-20T21:51:53.553Z
+# Public API Report — velo-text v1.4.0
+Generated: 2026-12-23T11:55:26.934Z
 
 ## Exports from `src/public-api`
 - `COLUMN_PRESETS`
@@ -22,17 +22,27 @@ Generated: 2026-12-20T21:51:53.553Z
 - `History`
 - `IconName`
 - `IconOptions`
+- `ImageMap`
 - `ListItem`
 - `ListItemNode`
 - `MATH_PACKAGES`
 - `MAX_LATEX_LENGTH`
+- `MarkdownError`
+- `MarkdownOptions`
+- `MissingDataError`
 - `OdtWriter`
 - `PDF_FILL_OPTIONS`
+- `PageOptions`
 - `PdfDiag`
 - `PdfWriter`
 - `PluginDef`
+- `RenderFileOptions`
+- `RenderFormat`
+- `RenderedFile`
 - `SupportedCodeLanguage`
 - `THEME_COLORS`
+- `TemplateField`
+- `TemplateInfo`
 - `ThemeName`
 - `ThemeTokens`
 - `TokenKind`
@@ -82,6 +92,7 @@ Generated: 2026-12-20T21:51:53.553Z
 - `getPlugin`
 - `highlightCodeToHtml`
 - `iconCss`
+- `inspectTemplate`
 - `inspectVariables`
 - `intentToOperation`
 - `isAllowedMediaType`
@@ -100,6 +111,7 @@ Generated: 2026-12-20T21:51:53.553Z
 - `loadMathEngine`
 - `makeToolbarNavigable`
 - `mapSelectionThroughOps`
+- `markdownToDocument`
 - `mountVanillaEditor`
 - `normalizeDocument`
 - `onMathEngineChange`
@@ -116,6 +128,7 @@ Generated: 2026-12-20T21:51:53.553Z
 - `registerFormatter`
 - `registerNodeType`
 - `registerPlugin`
+- `render`
 - `renderBlocksToHtml`
 - `renderDocumentToHtml`
 - `renderLatex`
@@ -127,6 +140,9 @@ Generated: 2026-12-20T21:51:53.553Z
 - `sniffImage`
 - `themeCss`
 - `themes`
+- `toDocx`
+- `toOdt`
+- `toPdf`
 - `tokenizeCode`
 - `tokenizeLine`
 - `tokenizeVariablesInText`
@@ -140,6 +156,9 @@ Generated: 2026-12-20T21:51:53.553Z
 ## Entry points (package.json exports)
 - `.`: {"types":"./dist/public-api/index.d.ts","browser":"./dist/public-api/index.js","node":"./dist/public-api/node.js","default":"./dist/public-api/node.js"}
 - `./core`: {"types":"./dist/core/model/index.d.ts","default":"./dist/core/model/index.js"}
+- `./render`: {"types":"./dist/render/index.d.ts","default":"./dist/render/index.js"}
+- `./markdown`: {"types":"./dist/markdown/index.d.ts","default":"./dist/markdown/index.js"}
+- `./mcp`: {"types":"./dist/mcp/server.d.ts","default":"./dist/mcp/server.js"}
 - `./template`: {"types":"./dist/template/index.d.ts","default":"./dist/template/index.js"}
 - `./export`: {"types":"./dist/export/index.d.ts","default":"./dist/export/index.js"}
 - `./editor-web`: {"types":"./dist/editor-web/index.d.ts","default":"./dist/editor-web/index.js"}

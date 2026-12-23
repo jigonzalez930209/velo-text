@@ -118,7 +118,7 @@ function renderBlock(block: BlockNode, resolve?: RenderOptions["resolveAssetUrl"
         .join("");
       const lookJson = block.style?.look ? ` data-look="${escapeAttr(JSON.stringify(block.style.look))}"` : "";
       const repeatJson = block.repeat ? ` data-repeat="${escapeAttr(JSON.stringify(block.repeat))}"` : "";
-      return `<table class="${tableClassName(block)}" data-node-id="${id}" data-node-type="table"${lookJson}${repeatJson} style="table-layout:fixed;width:100%"><colgroup>${colsHtml}</colgroup><tbody>${rows}</tbody></table>`;
+      return `<table class="${tableClassName(block)}" data-node-id="${id}" data-node-type="table"${block.style?.width === "auto" ? ' data-width="auto"' : ""}${lookJson}${repeatJson} style="table-layout:fixed;width:100%"><colgroup>${colsHtml}</colgroup><tbody>${rows}</tbody></table>`;
     }
     case "image": {
       const wUm = block.widthUm ?? 150000;

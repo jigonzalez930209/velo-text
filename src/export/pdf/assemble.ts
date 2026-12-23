@@ -5,6 +5,7 @@ import { pdfEscape, type PdfPage } from "./pdf-model.js";
 import { collectDocumentFaces } from "./fonts.js";
 import { pdfTrueTypeObjects } from "./ttf-embed.js";
 import { pageContentStream } from "./stream.js";
+import { svgForm } from "./svg-form.js";
 
 const enc = pdfLatin1;
 
@@ -20,23 +21,36 @@ function concat(parts: Uint8Array[]): Uint8Array {
   return out;
 }
 
+/** The entries that say how the pixels are stored, and the pixels. */
+function pixelStream(raw: Uint8Array, packed: Uint8Array | undefined, img: DecodedImage, colors: number): { entries: string; data: Uint8Array } {
+  if (!packed || packed.length >= raw.length) return { entries: `/Length ${raw.length}`, data: raw };
+  return { entries: `/Filter /FlateDecode /DecodeParms << /Predictor 15 /Colors ${colors} /Columns ${img.widthPx} >> /Length ${packed.length}`, data: packed };
+}
+
 function imageXObject(num: number, img: DecodedImage, smaskNum?: number): Uint8Array | null {
+  if (img.svg) {
+    const { dict, content } = svgForm(img.svg);
+    const data = u8(content);
+    return concat([u8(`${num} 0 obj\n<< ${dict} /Length ${data.length} >>\nstream\n`), data, u8("\nendstream\nendobj")]);
+  }
   if (img.jpeg && img.widthPx && img.heightPx) {
     const dict = `<< /Type /XObject /Subtype /Image /Width ${img.widthPx} /Height ${img.heightPx} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.jpeg.length} >>`;
     return concat([u8(`${num} 0 obj\n${dict}\nstream\n`), img.jpeg, u8("\nendstream\nendobj")]);
   }
   if (img.rgb && img.widthPx && img.heightPx) {
+    const { entries, data } = pixelStream(img.rgb, img.packed?.rgb, img, 3);
     const smask = smaskNum ? ` /SMask ${smaskNum} 0 R` : "";
-    const dict = `<< /Type /XObject /Subtype /Image /Width ${img.widthPx} /Height ${img.heightPx} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Length ${img.rgb.length}${smask} >>`;
-    return concat([u8(`${num} 0 obj\n${dict}\nstream\n`), img.rgb, u8("\nendstream\nendobj")]);
+    const dict = `<< /Type /XObject /Subtype /Image /Width ${img.widthPx} /Height ${img.heightPx} /ColorSpace /DeviceRGB /BitsPerComponent 8 ${entries}${smask} >>`;
+    return concat([u8(`${num} 0 obj\n${dict}\nstream\n`), data, u8("\nendstream\nendobj")]);
   }
   return null;
 }
 
 function alphaMaskXObject(num: number, img: DecodedImage): Uint8Array | null {
   if (!img.alpha || !img.widthPx || !img.heightPx) return null;
-  const dict = `<< /Type /XObject /Subtype /Image /Width ${img.widthPx} /Height ${img.heightPx} /ColorSpace /DeviceGray /BitsPerComponent 8 /Length ${img.alpha.length} >>`;
-  return concat([u8(`${num} 0 obj\n${dict}\nstream\n`), img.alpha, u8("\nendstream\nendobj")]);
+  const { entries, data } = pixelStream(img.alpha, img.packed?.alpha, img, 1);
+  const dict = `<< /Type /XObject /Subtype /Image /Width ${img.widthPx} /Height ${img.heightPx} /ColorSpace /DeviceGray /BitsPerComponent 8 ${entries} >>`;
+  return concat([u8(`${num} 0 obj\n${dict}\nstream\n`), data, u8("\nendstream\nendobj")]);
 }
 
 export function assemblePdf(

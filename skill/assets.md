@@ -21,6 +21,7 @@ import { sniffImage, isAllowedMediaType, getDimensions, sanitizeSvg, getIconSvg,
 - Magic: PNG `89 50 4E 47`, JPEG `FF D8 FF`, WebP `RIFF….WEBP`, SVG `<svg`/`<?xml`.
 - `sanitizeSvg`: allowlist `svg,g,path,rect,…`; strip `script`, `foreignObject`, handlers, `javascript:`, remote refs.
 - Store (`src/assets/store`): `createIntent` (dedupe), `confirm`, `addReference`/`removeReference`, `gc` when unreferenced.
+- SVG not drawn on export: filters, patterns, embedded bitmaps, `foreignObject`, text on a path. External references are never followed.
 - Icons: inline SVG `currentColor` → `--pde-icon-color`.
 
 ## S3 (host supplies credentials)

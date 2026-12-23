@@ -100,7 +100,9 @@ export function buildStyles(): string {
     const para = (id: string, name: string, pPr: string, rPr: string, extra = ""): string =>
       `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/>${extra}<w:pPr>${pPr}</w:pPr><w:rPr>${rPr}</w:rPr></w:style>`;
     const HEADING_PT = [20, 16, 14, 13, 12, 11];
-    let styles = para("Normal", "Normal", '<w:spacing w:after="120"/>', "", '<w:qFormat/>');
+    // Same body text as the PDF; without defaults Word falls back to Times New Roman 10.
+    let styles = '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:eastAsia="Arial" w:cs="Arial"/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults>';
+    styles += para("Normal", "Normal", '<w:spacing w:after="120"/>', "", '<w:qFormat/>');
     HEADING_PT.forEach((pt, i) => {
       styles += para(`Heading${i + 1}`, `heading ${i + 1}`, `<w:keepNext/><w:spacing w:before="240" w:after="120"/><w:outlineLvl w:val="${i}"/>`,
         `<w:b/><w:sz w:val="${pt * 2}"/><w:szCs w:val="${pt * 2}"/>`, '<w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/>');

@@ -1,0 +1,14 @@
+{
+  "number": "0001-00042",
+  "company": { "name": "Estudio Velo", "taxId": "30-12345678-9" },
+  "customer": { "name": "Ada Lovelace" },
+  "issuedAt": "2026-12-23",
+  "dueAt": "2027-01-10",
+  "items": [
+    { "description": "Diseño de plantilla", "quantity": 2, "price": 85000, "amount": 170000 },
+    { "description": "Integración con la API de facturación", "quantity": 1, "price": 240000, "amount": 240000 }
+  ],
+  "total": 410000,
+  "paid": false,
+  "paymentUrl": "https://example.com/pagar/42"
+}

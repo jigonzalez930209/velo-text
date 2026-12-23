@@ -4,6 +4,39 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and [
 
 ## [Unreleased]
 
+## [1.4.0] — 2026-12-23
+
+Minor release: write documents in Markdown, from code, the command line or an AI agent, and get finished PDF, Word and ODT files.
+
+### Added
+- **Markdown in, document out**: `toPdf`, `toDocx`, `toOdt` and `render` (`velo-text/render`) take Markdown or a `PortableDocument` plus data. `markdownToDocument` (`velo-text/markdown`) also feeds the editor. Mistakes are reported with their line number, and `MissingDataError` lists every missing value at once.
+- `inspectTemplate`: the data and images a template needs, with sample data.
+- **CLI**: `velo-text init`, `render`, `inspect` and `mcp`.
+- **MCP server** (`velo-text mcp`, no new dependencies) to write templates once (`save_template`) and then only pass the values (`fill_template`), plus `list_templates`, `inspect_template`, `create_document` and `get_syntax_guide`. Supports protocol 2026-07-28 and the earlier versions, and is confined to `--root`.
+- **SVG and WebP images on the server**, with no browser and no new dependencies. PDF keeps SVG as vectors; Word gets a PNG at full detail.
+- **Skill** rewritten around tasks, with a one-page syntax guide; it is also installed in `.claude/skills`.
+- Templates: `{{#if}}` inside a line may wrap variables, links and marks; variables work in link targets, headers and footers; `{{itemIndex}}` in repeated table rows.
+
+### Changed
+- `velo-text` without a command prints the help instead of installing the skill (`velo-text skill` still does).
+- **DOCX and ODT look like the PDF**: tables have borders, header fill, column widths and repeated header rows; body text is Arial (it was the application default, usually Times); headings, and in ODT paragraphs, keep their alignment.
+- PDF: formulas have no box around them.
+- PDF: long tables repeat their header on every page; space above headings, which never end a page alone; quotes are indented with a bar; wrapped list and callout lines align with their text; headings and header cells honour `align`.
+
+### Fixed
+- **Dates without a time were printed one day early** west of UTC: `"2026-12-23"` is now a calendar day.
+- PDF: a table right after columns drew its first row off the page.
+- PDF: hard line breaks were ignored in paragraphs; lists inside callouts were dropped; ordered lists in columns were all numbered 1.
+- DOCX: SVG and WebP images came out as a gray dot, and WebP left an undeclared file in the package.
+- SVG path arcs were drawn as straight lines.
+- PDF: in columns and table cells, images were drawn over the text; now one goes below the other, undistorted.
+- DOCX/ODT: documents with large images failed with "Maximum call stack size exceeded".
+- DOCX: adjacent tables merged into one.
+- ODT: horizontal rules printed `---`.
+- Repeated table rows: lists, links and conditions inside a cell see the item, and copies get unique ids.
+- Editor: left-aligned table headers stay left-aligned.
+- `inspectVariables` finds variables inside callouts, columns, conditions, loops, links and footnotes.
+
 ## [1.3.1] — 2026-12-20
 
 ### Fixed
@@ -256,4 +289,5 @@ First public **beta** on npm (`velo-text@beta`). Treat it as a trial API: layout
 [1.0.4]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.0.4
 [1.1.0]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.1.0
 [1.2.0]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.2.0
-[Unreleased]: https://github.com/jigonzalez930209/velo-text/compare/v1.2.0...HEAD
+[1.4.0]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.4.0
+[Unreleased]: https://github.com/jigonzalez930209/velo-text/compare/v1.4.0...HEAD

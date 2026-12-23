@@ -1,7 +1,7 @@
-import { helveticaWidthPt, MATH_CHIP_PAD_X, mathVisualExtents, pdfLiteralString, type MathBox } from "./equation.js";
+import { helveticaWidthPt, MATH_PAD_X, mathVisualExtents, pdfLiteralString, type MathBox } from "./equation.js";
 import { pdfEscape, type PdfLine, type PdfPage, type TextSegment } from "./pdf-model.js";
 import type { PortableDocument } from "../../core/model/types.js";
-import { pdfImageDisplayPt } from "./layout-pages.js";
+import { cellImagePt, pdfImageDisplayPt } from "./image-size.js";
 import { cssColorToPdfRgb, hexToPdfRgb, paintTextRun, segmentWidthPt } from "./paint.js";
 import { CODE_STYLE, calloutStyle } from "../rich-style.js";
 
@@ -39,6 +39,8 @@ export function pageContentStream(
       continue;
     }
     if (line.style === "table-top" || line.style === "table-bottom" || line.style.startsWith("table-row-end")) {
+      // The next row starts at the margin again, whatever its index (another table, a page split…).
+      tableState = null;
       continue;
     }
     if (line.style.startsWith("table-cell") || line.style.startsWith("flow-cell")) {
@@ -83,7 +85,14 @@ export function pageContentStream(
       const rows = splitCellRows(line.segments);
       const fontSize = 11;
       const advances = rows.map((rowSegs) => cellRowAdvance(rowSegs, isTable ? 12 : 14));
-      const blockH = advances.reduce((n, a) => n + a, 0) || (isTable ? 12 : 14);
+      const textH = advances.reduce((n, a) => n + a, 0);
+      const imgTok = isTable ? parts[8] : parts[7];
+      const imgId = imgTok && imgTok !== "-" && !imgTok.startsWith("va-") ? imgTok : undefined;
+      const objNum = imgId ? imageObjects.get(imgId) : undefined;
+      const img = objNum ? cellImagePt(Number(isTable ? parts[9] : parts[8]), Number(isTable ? parts[10] : parts[9]), cw) : null;
+      const imgLast = parts.includes("img-last");
+      const imgRoom = img ? img.hPt + 6 : 0;
+      const blockH = textH + imgRoom || (isTable ? 12 : 14);
       const pad = isTable ? 8 : 12;
       const vAlign = parts.includes("va-bottom") ? "bottom" : parts.includes("va-middle") ? "middle" : "top";
       let ty = y - (rowH - blockH) / 2 - pad;
@@ -92,11 +101,15 @@ export function pageContentStream(
       const cellAlign = (isTable && (parts[6] === "center" || parts[6] === "right"))
         ? parts[6]
         : (line.align === "center" || line.align === "right" ? line.align : "left");
+      // Text and image go one below the other, in the order they were written. `ty` is a baseline.
+      let imgTop = ty + (isTable ? 4 : 8);
+      if (imgLast) imgTop -= textH + 2;
+      else ty -= imgRoom + (img && textH ? 4 : 0);
       let rowI = 0;
       for (const rowSegs of rows) {
         let textW = 0;
         for (const seg of rowSegs) {
-          textW += seg.kind === "text" ? segmentWidthPt(seg.text, seg.sizePt || fontSize, seg.face) : seg.kind === "math" ? seg.math.widthPt + 8 : 0;
+          textW += seg.kind === "text" ? segmentWidthPt(seg.text, seg.sizePt || fontSize, seg.face) : seg.kind === "math" ? seg.math.widthPt + MATH_PAD_X * 2 : 0;
         }
         let sx = tableState.x + 4;
         if (cellAlign === "center") sx = tableState.x + Math.max(4, (cw - textW) / 2);
@@ -107,26 +120,20 @@ export function pageContentStream(
             s += painted.ops;
             sx += painted.width;
           } else if (seg.kind === "math") {
-            s += mathOps(seg.math, sx + 4, ty, "F3", "F2");
-            sx += seg.math.widthPt + 8;
+            s += mathOps(seg.math, sx + MATH_PAD_X, ty, "F3", "F2");
+            sx += seg.math.widthPt + MATH_PAD_X * 2;
           }
         }
         ty -= advances[rowI++] ?? 14;
       }
-      const imgTok = isTable ? parts[8] : parts[7];
-      const imgId = imgTok && imgTok !== "-" && !imgTok.startsWith("va-") ? imgTok : undefined;
-      const objNum = imgId ? imageObjects.get(imgId) : undefined;
-      if (objNum && imgId) {
-        const wUm = Number(isTable ? parts[9] : parts[8]) || 150000;
-        const hUm = Number(isTable ? parts[10] : parts[9]) || 90000;
-        const wPt = Math.min(cw - 8, (wUm / 25400) * 72);
-        const hPt = Math.min(rowH - 12, Math.max(16, (hUm / 25400) * 72));
+      if (img && imgId) {
+        const { wPt, hPt } = img;
         const name = `Im${imgId.replace(/[^A-Za-z0-9]/g, "_")}`;
         // The image honours the cell's horizontal alignment (centered / right).
         const imgX = cellAlign === "center" ? tableState.x + Math.max(4, (cw - wPt) / 2)
           : cellAlign === "right" ? tableState.x + Math.max(4, cw - 4 - wPt)
           : tableState.x + 4;
-        s += `q ${wPt.toFixed(2)} 0 0 ${hPt.toFixed(2)} ${imgX.toFixed(2)} ${(y - 8 - hPt).toFixed(2)} cm /${name} Do Q\n`;
+        s += `q ${wPt.toFixed(2)} 0 0 ${hPt.toFixed(2)} ${imgX.toFixed(2)} ${(imgTop - hPt).toFixed(2)} cm /${name} Do Q\n`;
       }
       const gap = isTable ? 0 : Number(parts[6]) || 0;
       tableState.x += cw + gap;
@@ -193,6 +200,11 @@ export function pageContentStream(
       s += `q 2.5 w ${hexToPdfRgbOps(look.accent)} RG ${marginPt.toFixed(2)} ${bottom.toFixed(2)} m ${marginPt.toFixed(2)} ${top.toFixed(2)} l S Q\n`;
     }
 
+    if (/^quote( |$)/.test(line.style)) {
+      const band = line.bandPt ?? { above: 11, below: 4 };
+      s += `q 2 w 0.8 0.82 0.85 RG ${(marginPt + 1).toFixed(2)} ${(y - band.below).toFixed(2)} m ${(marginPt + 1).toFixed(2)} ${(y + band.above).toFixed(2)} l S Q\n`;
+    }
+
     if (line.style.startsWith("list-task")) {
       const isChecked = line.style.includes("checked") && !line.style.includes("unchecked");
       // Nested tasks: the box moves with the indent spaces the layout put before the text.
@@ -247,11 +259,11 @@ export function pageContentStream(
     }
 
     const segs = line.segments;
-    let x = marginPt;
+    let x = marginPt + (line.indentPt ?? 0);
     if (line.align === "center" || line.align === "right") {
       let w = 0;
       for (const seg of segs) {
-        w += seg.kind === "text" ? segmentWidthPt(seg.text, seg.sizePt, seg.face) : seg.kind === "math" ? seg.math.widthPt : 0;
+        w += seg.kind === "text" ? segmentWidthPt(seg.text, seg.sizePt, seg.face) : seg.kind === "math" ? seg.math.widthPt + MATH_PAD_X * 2 : 0;
       }
       const rightMarginPt = page.marginRightPt ?? marginPt;
       x = line.align === "center" ? (pageWidthPt - w) / 2 : pageWidthPt - rightMarginPt - w;
@@ -268,8 +280,8 @@ export function pageContentStream(
         cursorX += painted.width;
         inText = true;
       } else if (seg.kind === "math") {
-        s += mathOps(seg.math, cursorX + 4, y, "F3", "F2");
-        cursorX += seg.math.widthPt + 8;
+        s += mathOps(seg.math, cursorX + MATH_PAD_X, y, "F3", "F2");
+        cursorX += seg.math.widthPt + MATH_PAD_X * 2;
         inText = true;
       }
     }
@@ -311,12 +323,7 @@ function cellRowAdvance(rowSegs: PdfLine["segments"], fallback: number): number 
 }
 
 function mathOps(math: MathBox, x: number, y: number, f1: string, f2: string): string {
-  const ext = mathVisualExtents(math);
-  const boxX = x - MATH_CHIP_PAD_X;
-  const boxY = y - ext.belowPt;
-  const boxW = math.widthPt + MATH_CHIP_PAD_X * 2;
-  const boxH = ext.abovePt + ext.belowPt;
-  let s = `0.4 w 0.97 0.97 0.98 rg 0.72 0.74 0.78 RG ${boxX.toFixed(2)} ${boxY.toFixed(2)} ${boxW.toFixed(2)} ${boxH.toFixed(2)} re B\n0 0 0 rg 0 0 0 RG\n`;
+  let s = "";
   const ox = x;
   if (math.vector) s += `q 1 0 0 1 ${x.toFixed(2)} ${y.toFixed(2)} cm\n${math.vector}Q\n0 0 0 rg 0 0 0 RG\n`;
   for (const r of math.runs) {

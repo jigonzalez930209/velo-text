@@ -2,11 +2,16 @@
  * PDF image support — Phase 7.2.2
  * Decodes PNG (RGB/RGBA, 8-bit) using an injected inflate (Node zlib or browser
  * DecompressionStream) and re-emits uncompressed RGB for PDF embedding.
- * JPEG is passed through as DCTDecode data (no decode needed).
+ * JPEG is passed through as DCTDecode data (no decode needed). WebP is decoded
+ * here too, and SVG is kept as vectors; neither needs a browser.
  */
 
 import { getJpegDimensions } from "../../assets/dimensions/index.js";
 import { sniffImage } from "../../assets/sniff/index.js";
+import { packPixels } from "../images/png-encode.js";
+import { loadSvg, rasterize, type SvgScene } from "../images/svg/index.js";
+import { decodeWebp } from "../images/webp/index.js";
+import { fitsPdf } from "./svg-form.js";
 
 export interface DecodedImage {
   widthPx: number;
@@ -17,6 +22,10 @@ export interface DecodedImage {
   alpha?: Uint8Array;
   /** Raw JPEG bytes for DCTDecode embedding */
   jpeg?: Uint8Array;
+  /** `rgb` and `alpha` compressed for `/FlateDecode` with `/Predictor 15`. */
+  packed?: { rgb: Uint8Array; alpha?: Uint8Array };
+  /** An SVG to draw as vectors instead of pixels. */
+  svg?: SvgScene;
 }
 
 type InflateFn = (data: Uint8Array) => Uint8Array | Promise<Uint8Array>;
@@ -203,9 +212,20 @@ export async function decodeImageForPdf(data: Uint8Array, mediaType: string): Pr
     const infl = await getInflate();
     return decodePngImage(data, infl ?? undefined);
   }
+  if (mt === "image/webp") {
+    try {
+      return await pack(decodeWebp(data));
+    } catch {
+      return null;
+    }
+  }
   if (mt === "image/svg+xml" || mediaType === "image/svg+xml") {
-    const raster = await rasterizeSvg(data);
+    const scene = await loadSvg(data).catch(() => null);
+    // A browser can draw what this library cannot.
+    const raster = !scene || scene.unsupported.length ? await rasterizeSvg(data) : null;
     if (raster) return raster;
+    if (scene && fitsPdf(scene)) return { widthPx: Math.max(1, Math.round(scene.width)), heightPx: Math.max(1, Math.round(scene.height)), svg: scene };
+    if (scene) return pack(rasterize(scene, SVG_RASTER_PX));
     const { placeholderPng } = await import("../../assets/png/placeholder.js");
     const infl = await getInflate();
     return decodePngImage(placeholderPng(), infl ?? undefined);
@@ -213,7 +233,16 @@ export async function decodeImageForPdf(data: Uint8Array, mediaType: string): Pr
   return null;
 }
 
-async function rasterizeSvg(data: Uint8Array): Promise<DecodedImage | null> {
+/** Longest side of an SVG turned into pixels: sharp across a printed page. */
+export const SVG_RASTER_PX = 1600;
+
+async function pack(img: { width: number; height: number; rgb: Uint8Array; alpha?: Uint8Array }): Promise<DecodedImage> {
+  const { width, height, rgb, alpha } = img;
+  const packed = { rgb: await packPixels(rgb, width, 3), ...(alpha ? { alpha: await packPixels(alpha, width, 1) } : {}) };
+  return { widthPx: width, heightPx: height, rgb, ...(alpha ? { alpha } : {}), packed };
+}
+
+export async function rasterizeSvg(data: Uint8Array): Promise<DecodedImage | null> {
   const g = globalThis as unknown as { document?: { createElement: (t: string) => HTMLCanvasElement }; Image?: new () => HTMLImageElement; URL?: typeof URL };
   if (!g.document || !g.Image || !g.URL) return null;
   const blob = new Blob([data as unknown as BlobPart], { type: "image/svg+xml" });

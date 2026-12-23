@@ -10,6 +10,9 @@ export interface PdfDiag {
   path?: string;
 }
 
+/** Blocks the PDF draws inside a callout. */
+const CALLOUT_CHILDREN = new Set(["paragraph", "quote", "heading", "list", "code-block"]);
+
 function latexGap(latex: string, path: string, out: PdfDiag[]): void {
   const box = parseMath(latex, 11);
   if (box.error) {
@@ -95,12 +98,17 @@ function walkBlocks(blocks: BlockNode[] | undefined, path: string, out: PdfDiag[
     } else if (b.type === "columns") {
       for (const col of (b as { columns: Array<{ id: string; blocks: BlockNode[] }> }).columns) {
         for (const inner of col.blocks) {
-          if (inner.type !== "paragraph" && inner.type !== "heading" && inner.type !== "image") {
+          if (inner.type !== "paragraph" && inner.type !== "heading" && inner.type !== "image" && inner.type !== "list" && inner.type !== "quote") {
             out.push({ code: "pdf-column-block-skipped", message: `Column ${inner.type} is not drawn in PDF`, severity: "warning", path: `${p}/${col.id}/${inner.id}` });
           }
         }
         walkBlocks(col.blocks, `${p}/${col.id}`, out, "column", marksOnce, unmappedOnce);
       }
+    } else if (b.type === "callout") {
+      for (const inner of b.children ?? []) {
+        if (!CALLOUT_CHILDREN.has(inner.type)) out.push({ code: "pdf-callout-block-skipped", message: `Callout ${inner.type} is not drawn in PDF`, severity: "warning", path: `${p}/${inner.id}` });
+      }
+      walkBlocks(b.children, p, out, "root", marksOnce, unmappedOnce);
     } else if (b.type === "equation-block") latexGap((b as { latex?: string }).latex ?? "", p, out);
     else if (b.type === "image") {
       const id = (b as { assetId: string }).assetId;

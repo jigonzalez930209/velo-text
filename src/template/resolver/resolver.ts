@@ -2,8 +2,10 @@
  * Template render — resolve variables into a document copy.
  */
 import type { PortableDocument } from "../../core/model/types.js";
+import { parseVariableSource } from "../parser/parser.js";
 import { safeResolve, formatValue, MAX_VALUE_LENGTH } from "./format.js";
 import { evaluateExpression } from "../evaluator/index.js";
+import { applyInlineConditions } from "./inline-conditions.js";
 
 export { safeResolve, formatValue } from "./format.js";
 export type { ResolveResult } from "./format.js";
@@ -26,6 +28,8 @@ export interface RenderResult {
 /** Most items a loop block expands (the rest are dropped with a diagnostic). */
 export const LOOP_LIMIT = 1000;
 
+const PAGE_VARIABLES = new Set(["pageNumber", "totalPages", "documentTitle", "date"]);
+
 /** Appends `suffix` to every node id in a copied subtree, so loop copies stay unique. */
 function withSuffixedIds<T>(node: T, suffix: string): T {
   if (Array.isArray(node)) {
@@ -35,7 +39,7 @@ function withSuffixedIds<T>(node: T, suffix: string): T {
   if (node && typeof node === "object") {
     const o = node as Record<string, unknown>;
     if (typeof o.id === "string" && (typeof o.type === "string" || Array.isArray(o.cells) || Array.isArray(o.content) || Array.isArray(o.blocks))) {
-      o.id = `${o.id}${suffix}`;
+      if (!o.id.endsWith(suffix)) o.id = `${o.id}${suffix}`;
     }
     for (const v of Object.values(o)) if (v && typeof v === "object") withSuffixedIds(v, suffix);
   }
@@ -51,6 +55,29 @@ export function renderTemplate(document: PortableDocument, data: Record<string, 
 
   type Blocks = PortableDocument["root"]["children"];
   type Scope = Record<string, unknown>;
+
+  const warned = new Set<string>();
+  /** Missing values that never stopped a render: reported once, without failing strict mode. */
+  function warnMissing(path: string): void {
+    if (warned.has(path)) return;
+    warned.add(path);
+    diagnostics.push({ path, code: "missing-variable", severity: "warn", message: `missing ${path}` });
+  }
+
+  /** `{{path}}` inside a link target. Exporters still drop targets that are not http(s) or mailto. */
+  function resolveHref(href: string, scope: Scope): string {
+    if (typeof href !== "string" || !href.includes("{{")) return href;
+    return href.replace(/\{\{[^{}]*\}\}/g, (source) => {
+      const v = parseVariableSource(source);
+      if (!v.ok) return source;
+      used.add(v.path);
+      unused.delete(v.path.split(".")[0]!);
+      const res = safeResolve(scope, v.path);
+      if (res.found) return formatValue(res.value, v.format, locale, timezone);
+      if (v.fallback === undefined) warnMissing(v.path);
+      return v.fallback ?? "";
+    });
+  }
 
   /**
    * Expands conditionals and loops in place (at any depth: callouts, columns,
@@ -110,15 +137,20 @@ export function renderTemplate(document: PortableDocument, data: Record<string, 
     items.forEach((item, idx) => {
       emit(body, { ...scope, [alias]: item, [`${alias}Index`]: idx + 1 }, `_${String(block.id)}_${idx}`);
     });
+    // One list repeated per item reads (and numbers) as a single list.
+    if (body.length === 1 && body[0]!.type === "list") {
+      const lists = out.filter((b) => b.type === "list");
+      if (lists.length === out.length && lists.length > 1) return [{ ...lists[0]!, items: lists.flatMap((l) => l.items) }];
+    }
     return out;
   }
 
   function walkBlock(block: Record<string, unknown>, scope: Scope): void {
     const type = block.type as string;
     if (type === "paragraph" || type === "heading" || type === "quote") {
-      const children = block.children as Array<Record<string, unknown>>;
+      const children = applyInlineConditions((block.children as Array<Record<string, unknown>> | undefined) ?? [], scope);
       const out: Array<Record<string, unknown>> = [];
-      for (const inline of children ?? []) {
+      for (const inline of children) {
         if (inline.type === "variable") {
           const v = inline as unknown as { id: string; path: string; source: string; format?: string; fallback?: string; marks?: unknown; valueType: string };
           const res = safeResolve(scope, v.path);
@@ -140,22 +172,6 @@ export function renderTemplate(document: PortableDocument, data: Record<string, 
             if (formatted.length > MAX_VALUE_LENGTH) diagnostics.push({ path: v.path, code: "value-too-long", severity: "warn" });
             out.push({ type: "text", id: `${v.id}_val`, text: formatted.slice(0, MAX_VALUE_LENGTH), marks: v.marks });
           }
-        } else if (inline.type === "text" && typeof (inline as { text?: string }).text === "string") {
-          let text = (inline as { text: string }).text;
-          if (text.includes("{{#if ")) {
-            const ifRegex = /\{\{#if\s+([^{}]+?)\}\}([\s\S]*?)(?:\{\{else\}\}([\s\S]*?))?\{\{\/if\}\}/g;
-            let prevText = "";
-            while (prevText !== text && text.includes("{{#if ")) {
-              prevText = text;
-              text = text.replace(ifRegex, (_m, expr, truthy, falsy) => {
-                const isTrue = evaluateExpression(String(expr).trim(), scope);
-                return isTrue ? truthy : (falsy ?? "");
-              });
-            }
-            out.push({ ...inline, text });
-          } else {
-            out.push(inline);
-          }
         } else if (inline.type === "link") {
           const link = inline as unknown as { id: string; href: string; children: Array<Record<string, unknown>> };
           const newChildren: Array<Record<string, unknown>> = [];
@@ -164,15 +180,20 @@ export function renderTemplate(document: PortableDocument, data: Record<string, 
               const v = c as unknown as { id: string; path: string; format?: string; fallback?: string; marks?: unknown };
               const res = safeResolve(scope, v.path);
               const markProp = v.marks ? { marks: v.marks } : {};
+              used.add(v.path);
+              unused.delete(v.path.split(".")[0]!);
               if (!res.found) {
                 if (v.fallback !== undefined) newChildren.push({ type: "text", id: `${v.id}_fb`, text: v.fallback, ...markProp });
-                else newChildren.push(c);
+                else {
+                  warnMissing(v.path);
+                  newChildren.push(c);
+                }
               } else {
                 newChildren.push({ type: "text", id: `${v.id}_val`, text: formatValue(res.value, v.format, locale, timezone), ...markProp });
               }
             } else newChildren.push(c);
           }
-          out.push({ ...inline, children: newChildren });
+          out.push({ ...inline, href: resolveHref(link.href, scope), children: newChildren });
         } else out.push(inline);
       }
       block.children = out;
@@ -182,9 +203,12 @@ export function renderTemplate(document: PortableDocument, data: Record<string, 
         rows: Array<{ id: string; cells: Array<{ id: string; blocks: PortableDocument["root"]["children"] }> }>;
         repeat?: { path: string; alias: string; templateRowId: string; emptyFallback?: boolean };
       };
+      const expanded = new Set<unknown>();
       if (tbl.repeat) {
         const rep = tbl.repeat;
         const res = safeResolve(scope, rep.path);
+        used.add(rep.path);
+        unused.delete(rep.path.split(".")[0]!);
         if (!res.found || !Array.isArray(res.value)) {
           diagnostics.push({ path: rep.path, code: "repeat-not-array", severity: "error" });
         } else {
@@ -211,7 +235,7 @@ export function renderTemplate(document: PortableDocument, data: Record<string, 
               const newRows: typeof tbl.rows = [];
               for (let i = 0; i < arr.length; i++) {
                 const item = arr[i];
-                const dataWithAlias: Record<string, unknown> = { ...scope, [rep.alias]: item, item };
+                const dataWithAlias: Record<string, unknown> = { ...scope, [rep.alias]: item, [`${rep.alias}Index`]: i + 1, item };
                 const newRow: typeof templateRow = JSON.parse(JSON.stringify(templateRow));
                 newRow.id = `${templateRow.id}_r${i}`;
                 for (const cell of newRow.cells) {
@@ -220,7 +244,7 @@ export function renderTemplate(document: PortableDocument, data: Record<string, 
                     const bb = b as unknown as Record<string, unknown>;
                     if (bb.children) {
                       const out: Array<Record<string, unknown>> = [];
-                      for (const inl of bb.children as Array<Record<string, unknown>>) {
+                      for (const inl of applyInlineConditions(bb.children as Array<Record<string, unknown>>, dataWithAlias)) {
                         if (inl.type === "variable" && typeof (inl as { path: string }).path === "string" && (inl as { path: string }).path.startsWith(`${rep.alias}.`)) {
                           const v = inl as unknown as { id: string; path: string; format?: string; fallback?: string; marks?: unknown };
                           const markProp = v.marks ? { marks: v.marks } : {};
@@ -235,7 +259,10 @@ export function renderTemplate(document: PortableDocument, data: Record<string, 
                           }
                           if (!found) {
                             if (v.fallback !== undefined) out.push({ type: "text", id: `${v.id}_fb`, text: v.fallback, ...markProp });
-                            else out.push({ type: "text", id: `${v.id}_miss`, text: "", ...markProp });
+                            else {
+                              warnMissing(v.path);
+                              out.push({ type: "text", id: `${v.id}_miss`, text: "", ...markProp });
+                            }
                           } else {
                             out.push({ type: "text", id: `${v.id}_r${i}`, text: formatValue(val, v.format, locale, timezone), ...markProp });
                           }
@@ -253,6 +280,12 @@ export function renderTemplate(document: PortableDocument, data: Record<string, 
                     }
                   }
                 }
+                // Links, lists, nested blocks… inside the row see the item too.
+                for (const cell of newRow.cells) {
+                  walkBlocks(cell.blocks, dataWithAlias);
+                  withSuffixedIds(cell.blocks, `_r${i}`);
+                }
+                expanded.add(newRow);
                 newRows.push(newRow);
               }
               tbl.rows.splice(idx, 1, ...newRows);
@@ -260,7 +293,7 @@ export function renderTemplate(document: PortableDocument, data: Record<string, 
           }
         }
       }
-      for (const row of tbl.rows) for (const cell of row.cells) walkBlocks(cell.blocks, scope);
+      for (const row of tbl.rows) if (!expanded.has(row)) for (const cell of row.cells) walkBlocks(cell.blocks, scope);
     } else if (type === "list") {
       const list = block as unknown as { items: Array<{ id: string; content: Array<Record<string, unknown>>; nested?: unknown }> };
       for (const item of list.items) {
@@ -277,10 +310,33 @@ export function renderTemplate(document: PortableDocument, data: Record<string, 
     }
   }
 
+  /** Header and footer variables. Page number, page count, title and date belong to the exporters. */
+  function resolveZones(): void {
+    const hf = copy.page?.headerFooter;
+    if (!hf) return;
+    const zones = [hf.header, hf.footer, hf.firstPageHeader, hf.firstPageFooter, hf.evenPageHeader, hf.evenPageFooter];
+    for (const zone of zones) for (const side of ["left", "center", "right"] as const) {
+      const nodes = zone?.[side];
+      if (!nodes) continue;
+      zone[side] = (applyInlineConditions(nodes as unknown as Array<Record<string, unknown>>, data) as unknown as typeof nodes).map((n) => {
+        if (n.type !== "variable" || PAGE_VARIABLES.has(n.path)) return n;
+        const res = safeResolve(data, n.path);
+        used.add(n.path);
+        unused.delete(n.path.split(".")[0]!);
+        if (!res.found) {
+          if (n.fallback === undefined) warnMissing(n.path);
+          return n;
+        }
+        return { type: "text" as const, id: n.id, text: formatValue(res.value, n.format, locale, timezone), ...(n.marks ? { marks: n.marks } : {}) };
+      });
+    }
+  }
+
   try {
     walkBlocks(copy.root.children, data);
     // Footnote bodies are documents of their own: same data, same rules.
     for (const fn of Object.values(copy.footnotes ?? {})) walkBlocks(fn.blocks, data);
+    resolveZones();
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     diagnostics.push({ code: "render-error", severity: "error", message: msg });
@@ -296,27 +352,17 @@ export function renderTemplate(document: PortableDocument, data: Record<string, 
   };
 }
 
+/** Every variable node of the document, at any depth, in reading order. */
 export function inspectVariables(doc: PortableDocument): Array<{ id: string; path: string; source: string }> {
   const vars: Array<{ id: string; path: string; source: string }> = [];
-  function walk(blocks: PortableDocument["root"]["children"]): void {
-    for (const b of blocks) {
-      const bb = b as unknown as Record<string, unknown>;
-      if (Array.isArray(bb.children)) {
-        for (const c of bb.children as Array<Record<string, unknown>>) if (c.type === "variable") vars.push(c as unknown as { id: string; path: string; source: string });
-      }
-      if (bb.type === "table") {
-        const t = b as unknown as { rows: Array<{ cells: Array<{ blocks: PortableDocument["root"]["children"] }> }> };
-        for (const r of t.rows) for (const cell of r.cells) walk(cell.blocks);
-      }
-      if (bb.type === "list") {
-        const list = b as unknown as { items: Array<{ content: Array<Record<string, unknown>>; nested?: unknown }> };
-        for (const it of list.items) {
-          for (const c of it.content) if (c.type === "variable") vars.push(c as unknown as { id: string; path: string; source: string });
-          if (it.nested) walk([it.nested as unknown as PortableDocument["root"]["children"][number]]);
-        }
-      }
+  const walk = (node: unknown): void => {
+    if (Array.isArray(node)) node.forEach(walk);
+    else if (node && typeof node === "object") {
+      if ((node as { type?: string }).type === "variable") vars.push(node as { id: string; path: string; source: string });
+      else Object.values(node).forEach(walk);
     }
-  }
+  };
   walk(doc.root.children);
+  walk(doc.footnotes);
   return vars;
 }

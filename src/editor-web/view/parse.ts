@@ -229,7 +229,8 @@ export function parseBlockEl(el: HTMLElement, idGen: IdGenerator): BlockNode | n
 
   // Default: paragraph (also <div>, generic elements)
   const style = (el as HTMLElement).style;
-  const align = style?.textAlign && style.textAlign !== "left" ? (style.textAlign as "left" | "center" | "right" | "justify") : undefined;
+  // Header cells are centered by default, so there "left" is a choice to keep.
+  const align = style?.textAlign && (style.textAlign !== "left" || el.closest("th")) ? (style.textAlign as "left" | "center" | "right" | "justify") : undefined;
   // Empty paragraphs render as a single <br> — parse that back as an empty text node
   const onlyBr = el.children.length === 1 && el.children[0]!.tagName.toUpperCase() === "BR" && !(el.textContent ?? "").trim();
   const children = onlyBr ? [] : parseInlines(el, idGen, {}, id);
@@ -352,8 +353,9 @@ function tableStyleFromEl(el: HTMLElement): TableStyle | undefined {
     try { look = JSON.parse(lookAttr) as TableStyle["look"]; } catch { look = undefined; }
   }
   if (!look) look = lookFromTableClass(className, preset);
-  if (!density && !preset && !Object.keys(look ?? {}).length) return undefined;
-  return { ...(density ? { density } : {}), ...(preset ? { preset } : {}), ...(look && Object.keys(look).length ? { look } : {}) };
+  const width = el.getAttribute("data-width") === "auto" ? "auto" : undefined;
+  if (!density && !preset && !width && !Object.keys(look ?? {}).length) return undefined;
+  return { ...(width ? { width } : {}), ...(density ? { density } : {}), ...(preset ? { preset } : {}), ...(look && Object.keys(look).length ? { look } : {}) };
 }
 
 /**

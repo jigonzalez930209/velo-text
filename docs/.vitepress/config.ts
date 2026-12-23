@@ -12,6 +12,9 @@ const guideSidebar = [
     text: "Start",
     items: [
       { text: "Introduction", link: "/guide/introduction" },
+      { text: "Markdown syntax", link: "/guide/markdown" },
+      { text: "Short API", link: "/guide/render" },
+      { text: "MCP server", link: "/guide/mcp" },
       { text: "Architecture", link: "/guide/architecture" },
       { text: "Roadmap", link: "/guide/roadmap" },
       { text: "Feature Specifications", link: "/guide/feature-specifications" },

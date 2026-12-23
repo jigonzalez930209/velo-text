@@ -2,8 +2,8 @@
 layout: home
 hero:
   name: velo-text
-  text: Isomorphic document platform
-  tagline: Beta 1.3.1 · TypeScript strict · Variables &#123;&#123;name&#125;&#125; · PDF
+  text: Markdown + data → PDF, Word, ODT
+  tagline: On the server, in the browser, from the terminal or from an AI agent
   actions:
     - theme: brand
       text: Get Started
@@ -18,6 +18,10 @@ hero:
       text: Playground
       link: /playground/
 features:
+  - title: One function
+    details: toPdf(markdown, data). Tables, columns, images, formulas, page numbers, conditions and loops, written in Markdown.
+  - title: Ready for AI agents
+    details: MCP server and agent skill included. Errors name the line, or list all the missing data.
   - title: Pure core, no DOM
     details: Canonical JSON AST, immutable transactions, selection, history, validation and canonical hash. Zero window/document/fs in core.
   - title: Rich editor
@@ -32,9 +36,7 @@ features:
     details: Micrometer units, line breaking, pagination widows/orphans, 4 themes with CSS tokens, equation rendering.
 ---
 
-## Quick start <Badge type="warning" text="1.3.1" />
-
-This is a **beta**. APIs can still change. Install the prerelease tag:
+## Quick start <Badge type="warning" text="1.4.0" />
 
 ```bash
 pnpm add velo-text
@@ -43,18 +45,21 @@ pnpm add velo-text
 Requires Node >= 18. Token and publish steps: [Publish to npm](/guide/publish).
 
 ```ts
-import { createDocument, createIdGenerator, exportDocument } from "velo-text";
-import { createBufferSink } from "velo-text/backend";
+import { toPdf } from "velo-text/render";
 
-const doc = createDocument({ idGenerator: createIdGenerator("doc") });
-doc.root.children.push({
-  type: "paragraph", id: "p1",
-  children: [{ type: "text", id: "t1", text: "Hello " }, { type: "variable", id: "v1", path: "name", source: "{{name}}", valueType: "string" }]
-});
-
-const { sink, getBuffer } = createBufferSink();
-await exportDocument({ document: doc, data: { name: "Ada" }, format: "pdf", sink, options: { deterministic: true } });
+const pdf = await toPdf("# Hello {{name}}", { name: "Ada" }); // Uint8Array
 ```
+
+`toDocx` and `toOdt` work the same way. See the [Markdown syntax](/guide/markdown) and the [short API](/guide/render).
+
+From the terminal:
+
+```bash
+npx velo-text init
+npx velo-text render invoice.md -d invoice.json -o invoice.pdf
+```
+
+From an AI agent: [MCP server](/guide/mcp).
 
 ## Architecture in 30s
 

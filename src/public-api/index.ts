@@ -2,6 +2,8 @@
  * Public API — Phase 12.1
  * Minimal exported surface
  */
+export { render, toPdf, toDocx, toOdt, inspectTemplate, MissingDataError } from "../render/index.js";
+export { markdownToDocument, MarkdownError } from "../markdown/index.js";
 export {
   createDocument,
   createIdGenerator,
@@ -69,6 +71,8 @@ export {
   registerFormatter,
 } from "../core/plugin/index.js";
 
+export type { RenderFormat, RenderFileOptions, RenderedFile, ImageMap, TemplateInfo, TemplateField } from "../render/index.js";
+export type { MarkdownOptions, PageOptions } from "../markdown/index.js";
 export type { ThemeName, ThemeTokens } from "../theme/index.js";
 export type { ExportFormat, ExportRequest, ExportResult } from "../export/index.js";
 export type { ExportPdfResult, PdfDiag } from "../export/pdf/export-pdf.js";

@@ -8,7 +8,7 @@ import type { PortableDocument, BinarySink, Clock } from "../../core/model/types
 import { buildDocumentParts } from "./document-xml.js";
 import { buildNumbering } from "./rich-blocks.js";
 import { placeholderPng, needsRasterFallback } from "../../assets/png/placeholder.js";
-import { prepareExportImages } from "../images/prepare.js";
+import { toPng } from "../images/prepare.js";
 import { buildFootnotes } from "./layout-parts.js";
 import {
   type ExtraPart,
@@ -76,17 +76,11 @@ export class DocxWriter {
     for (const [id, asset] of Object.entries(assets ?? {})) {
       if (asset.data) input[id] = { id, mediaType: asset.mediaType, data: asset.data };
     }
-    const prepared = await prepareExportImages(document, input);
-    let needPng = false;
-    for (const [id, asset] of Object.entries(prepared)) {
-      const ext = asset.mediaType.split("/")[1]!.replace("jpeg", "jpg").replace("svg+xml", "svg");
-      zip.add(`word/media/${id}.${ext}`, asset.data);
-      if (needsRasterFallback(asset.mediaType)) {
-        zip.add(`word/media/${id}.png`, placeholderPng());
-        needPng = true;
-      }
+    for (const [id, asset] of Object.entries(input)) {
+      // Word shows neither WebP nor (in older versions) SVG: they go in as PNG.
+      if (needsRasterFallback(asset.mediaType)) zip.add(`word/media/${id}.png`, (await toPng(asset.data, asset.mediaType)) ?? placeholderPng());
+      else zip.add(`word/media/${id}.${asset.mediaType.split("/")[1]!.replace("jpeg", "jpg")}`, asset.data);
     }
-    void needPng;
 
     const bytes = zip.build();
     await sink.write(bytes);

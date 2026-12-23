@@ -3,6 +3,7 @@
  */
 import { JSDOM } from "jsdom";
 import { createDocument, createIdGenerator } from "../../dist/core/model/factories.js";
+import { markdownToDocument } from "../../dist/markdown/index.js";
 import { createEditor } from "../../dist/editor-web/controller/index.js";
 
 function setup(extra = "") {
@@ -459,5 +460,21 @@ test("controller-ui: setDocument and getDocument round-trip", () => {
   doc2.root.children.push({ type: "paragraph", id: "x1", children: [{ type: "text", id: "x2", text: "b" }] });
   editor.setDocument(doc2);
   assert(editor.getDocument().root.children[0].id === "x1");
+  teardown();
+});
+test("editor keeps a Markdown table's fitted width and left headers until a column is dragged", () => {
+  const { dom, el, root } = setup();
+  const editor = createEditor(el, { document: markdownToDocument("| a | b |\n|:--|--:|\n| long content | 1 |") });
+  const table = () => editor.getDocument().root.children[0];
+  assert.equal(table().style.width, "auto");
+  assert.equal(table().rows[0].cells[0].blocks[0].align, "left");
+  const t = el.querySelector("table");
+  t.dispatchEvent(ev(dom.window, "click", { target: t }));
+  const handle = root.querySelector(".pde-col-handle");
+  handle.dispatchEvent(ev(dom.window, "pointerdown", { target: handle, clientX: 100, clientY: 0 }));
+  dom.window.document.dispatchEvent(ev(dom.window, "pointermove", { clientX: 200, clientY: 0 }));
+  dom.window.document.dispatchEvent(ev(dom.window, "pointerup", { clientX: 200, clientY: 0 }));
+  assert.equal(table().style.width, undefined);
+  editor.destroy();
   teardown();
 });

@@ -1,81 +1,101 @@
 # velo-text
 
-**1.3.1** — published as npm `latest`. APIs and export layout can still change between minor versions.
+**Write Markdown, add data, get PDF, Word and LibreOffice files.** On the server, in the browser, from the terminal or from an AI agent.
 
-[Documentation](https://jigonzalez930209.github.io/velo-text/) · [Playground](https://jigonzalez930209.github.io/velo-text/playground/) · [GitHub](https://github.com/jigonzalez930209/velo-text) · [Changelog](https://github.com/jigonzalez930209/velo-text/blob/main/CHANGELOG.md) · [Issues](https://github.com/jigonzalez930209/velo-text/issues)
-
-Portable document editor with variables `{{name}}`, tables, images, LaTeX equations and deterministic export to **PDF, ODT, and DOCX** — isomorphic (same code on the **server** in Node and on the **client** in the browser), one runtime dependency (**MathJax**, for LaTeX), TypeScript strict. LibreOffice/Word CI and full visual parity across Office formats are still open.
-
-> Roadmap: `roadmap_editor_documental_portable.md` — implementation follows Phase 0–12 depth 3.
-
-## Install (Node.js)
-
-Requires **Node >= 18**. Use **pnpm**.
+[Documentation](https://jigonzalez930209.github.io/velo-text/) · [Playground](https://jigonzalez930209.github.io/velo-text/playground/) · [Changelog](https://github.com/jigonzalez930209/velo-text/blob/main/CHANGELOG.md) · [Issues](https://github.com/jigonzalez930209/velo-text/issues)
 
 ```bash
-pnpm add velo-text
-# exact version
-pnpm add velo-text@1.3.1
+npm install velo-text
 ```
 
-### Agent skill (any project)
+```ts
+import { toPdf } from "velo-text/render";
 
-Copies Cursor / Claude Code skill files into the current repo so an agent can mount `mountVanillaEditor` and export PDF/ODT/DOCX:
+const pdf = await toPdf("# Hello {{name}}", { name: "Ada" }); // Uint8Array
+```
+
+`toDocx` and `toOdt` work the same way. Node >= 18.
+
+## See it in 30 seconds
+
+```bash
+npx velo-text init
+npx velo-text render invoice.md -d invoice.json -o invoice.pdf -o invoice.docx
+```
+
+That creates a sample invoice and renders it. The template is plain Markdown:
+
+```
+# Invoice {{number}}
+
+| Product | Amount |
+| :-- | --: |
+{{#each items as item}}
+| {{item.name}} | {{item.amount | currency:USD}} |
+{{/each}}
+| **Total** | **{{total | currency:USD}}** |
+
+{{#if paid}}
+:::tip Paid
+Thank you, {{customer.name}}!
+:::
+{{/if}}
+```
+
+Tables, columns, callouts, images, LaTeX formulas, footnotes, table of contents, headers and page numbers are covered in the [one-page syntax guide](https://jigonzalez930209.github.io/velo-text/guide/markdown).
+
+When something is wrong, the message says where and how to fix it:
+
+```
+error: Line 12: {{#each}} is not closed; add {{/each}} after the row
+error: Missing data: customer.name, total. Pass the values, or write a default in the template: {{customer.name ?? "-"}}.
+```
+
+Not sure what a template needs? `npx velo-text inspect invoice.md` lists its data and prints a sample JSON.
+
+## AI agents
+
+**MCP server** — Claude Code, Claude Desktop, Cursor and other clients write the whole text of a template once; after that, making each document only takes the values:
+
+```bash
+claude mcp add velo-text -- npx -y velo-text mcp
+```
+
+```json
+{ "mcpServers": { "velo-text": { "command": "npx", "args": ["-y", "velo-text", "mcp", "--root", "/path/to/documents"] } } }
+```
+
+It only reads and writes inside `--root` (default: the folder it starts in). [Setup and tools](https://jigonzalez930209.github.io/velo-text/guide/mcp).
+
+**Skill** — teaches a coding agent to use the library in your project:
 
 ```bash
 npx velo-text skill
-pnpx velo-text skill
 ```
 
-Writes `.cursor/skills/velo-text/` and `.agents/skills/velo-text/`. Then add the library (`pnpm add velo-text`) in the host app.
+Writes `.claude/skills/`, `.cursor/skills/` and `.agents/skills/`.
 
-CSS for the web editor:
+## Web editor
+
+People can edit the same document in the browser and export it with the same function:
 
 ```ts
+import { markdownToDocument, mountVanillaEditor, toPdf } from "velo-text";
 import "velo-text/themes/base.css";
 import "velo-text/themes/components.css";
-```
 
-## Publish / GitHub Actions
-
-Do **not** put an npm token in the repo. Create GitHub secret **`NPM_TOKEN`**, then push tag `v1.3.1`. CI publishes to npm (`latest`; versions with a `-` suffix go to `beta`) and opens a GitHub Release. Details: [docs/guide/publish.md](https://github.com/jigonzalez930209/velo-text/blob/main/docs/guide/publish.md).
-
-## Quick start
-
-```ts
-import { createDocument, createIdGenerator, exportDocument } from "velo-text";
-import { createBufferSink } from "velo-text/backend";
-
-const doc = createDocument({ idGenerator: createIdGenerator("doc"), clock: { nowIso: () => new Date().toISOString() } });
-doc.root.children.push(
-  { type: "paragraph", id: "p1", children: [{ type: "text", id: "t1", text: "Hello " }, { type: "variable", id: "v1", path: "name", source: "{{name}}", valueType: "string" }] },
-  { type: "equation-block", id: "eq1", latex: "\\frac{a}{b}" },
-);
-
-const { sink, getBuffer } = createBufferSink();
-await exportDocument({
-  document: doc,
-  data: { name: "World" },
-  format: "pdf",
-  sink,
-  options: { deterministic: true, strict: false },
+const editor = mountVanillaEditor(document.getElementById("editor"), {
+  document: markdownToDocument("# Hello {{name}}"),
 });
-const pdfBytes = getBuffer(); // Uint8Array
+
+const pdf = await toPdf(editor.getDocument(), { name: "Ada" });
 ```
 
-## Browser (vanilla)
+Examples for React, Vue, Svelte, Angular and Astro are in [`examples/`](https://github.com/jigonzalez930209/velo-text/tree/main/examples).
 
-```html
-<link rel="stylesheet" href="node_modules/velo-text/themes/base.css">
-<link rel="stylesheet" href="node_modules/velo-text/themes/components.css">
-<div id="editor" class="pde-root" data-pde-theme="light-neutral" contenteditable="true"></div>
-<script type="module">
-  import { createEditor } from "velo-text";
-  const editor = createEditor(document.getElementById("editor"), { document: doc, theme: "light-neutral" });
-</script>
-```
+## Full control
 
-See `examples/` (vanilla, React, Vue, Svelte, Angular, Astro), backend PDF samples, `examples/postgres.mjs`, `examples/s3.mjs`. Interactive playground: `pnpm docs:dev` → `/playground/`.
+Under the Markdown there is a typed JSON document (`PortableDocument`). Build or change it directly when you need merged cells, per-word styles, sections or your own node types: [data model](https://jigonzalez930209.github.io/velo-text/guide/model), [export options](https://jigonzalez930209.github.io/velo-text/guide/export), [API](https://jigonzalez930209.github.io/velo-text/api/overview).
 
 ## Features
 
@@ -91,26 +111,6 @@ See `examples/` (vanilla, React, Vue, Svelte, Angular, Astro), backend PDF sampl
 | Layout: units (µm/pt/twip/EMU), text line break, pagination widows/orphans | ✅ `src/export/layout` |
 | Export: PDF / ODT / DOCX (`exportDocument`); PDF keep-together for images/rows (PDF: Standard-14 fonts only, no custom TTF yet) | ✅ `src/export` |
 | Themes: `light-neutral`, `light-warm`, `dark-slate`, `dark-contrast` + CSS tokens | ✅ `themes/` |
-
-## Scripts
-
-```bash
-pnpm run check:types      # tsc strict
-pnpm run check:deps       # runtime deps limited to the pinned MathJax allowlist
-pnpm run check:circular   # no circular imports, core isolation
-pnpm run check:fixtures   # 33 fixtures validate
-pnpm run check:smoke      # PDF/ODT/DOCX magic + deterministic clock
-pnpm run soak             # repeated export (SOAK_ITERS)
-pnpm run test             # unit + conformance + integration + security
-pnpm run test:security    # XSS / prototype / SVG / LaTeX corpus
-pnpm run test:visual      # HTML snapshots in tests/visual/snapshots
-pnpm run fuzz -- --iterations=5000
-pnpm run build            # tsc → dist/
-pnpm docs:dev             # VitePress docs + playground at /playground/
-pnpm version:set 1.3.1   # bump version (then tag v1.3.1 and push)
-```
-
-Publish is **GitHub Actions only** (push tag `v1.3.1` after setting secret `NPM_TOKEN`).
 
 ## Runtime dependencies
 
@@ -176,9 +176,30 @@ All colors/sizes via CSS variables (`--pde-*`). Override any token:
 
 ## Known Limitations
 
+- **SVG images:** filters (shadows, blur), pattern fills, embedded bitmaps and text on a path are left out, with a warning.
 - **PDF fonts:** Unmarked text uses Standard-14 Helvetica. **Velo Sans / Serif / Mono / Display** are the same generated TTF in the editor and in PDF. Other `fontFamily` values fall back to Helvetica. ODT/DOCX keep the family name.
 - **Office interop:** ODT/DOCX validated structurally (XML/ZIP) and via LibreOffice headless in CI. Full visual parity with PDF is not yet guaranteed.
 - **PostgreSQL / S3:** Adapters provide typed contracts with in-memory implementations. Real PG driver and S3 SDK are not bundled (only MathJax is a runtime dependency). See `docker-compose.test.yml` for local integration testing.
+
+## Contributing
+
+```bash
+pnpm run check:types      # tsc strict
+pnpm run check:deps       # runtime deps limited to the pinned MathJax allowlist
+pnpm run check:circular   # no circular imports, core isolation
+pnpm run check:fixtures   # 33 fixtures validate
+pnpm run check:smoke      # PDF/ODT/DOCX magic + deterministic clock
+pnpm run soak             # repeated export (SOAK_ITERS)
+pnpm run test             # unit + conformance + integration + security
+pnpm run test:security    # XSS / prototype / SVG / LaTeX corpus
+pnpm run test:visual      # HTML snapshots in tests/visual/snapshots
+pnpm run fuzz -- --iterations=5000
+pnpm run build            # tsc → dist/
+pnpm docs:dev             # VitePress docs + playground at /playground/
+pnpm version:set 1.4.0   # bump version (then tag v1.4.0 and push)
+```
+
+Publishing is **GitHub Actions only**: set the secret `NPM_TOKEN`, then push the tag `v1.4.0`. Never put an npm token in the repo. [Details](https://github.com/jigonzalez930209/velo-text/blob/main/docs/guide/publish.md).
 
 ## License
 

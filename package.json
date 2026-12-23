@@ -1,6 +1,6 @@
 {
   "name": "velo-text",
-  "version": "1.3.1",
+  "version": "1.4.0",
   "description": "Editor documental portable con variables, imágenes, ecuaciones LaTeX (MathJax) y exportación PDF/ODT/DOCX — isomórfico Node + navegador (beta)",
   "type": "module",
   "license": "MIT",
@@ -24,6 +24,7 @@
     "dist",
     "bin",
     "skill",
+    "templates",
     "themes",
     "schemas",
     "LICENSE",
@@ -45,6 +46,11 @@
   "homepage": "https://jigonzalez930209.github.io/velo-text/",
   "keywords": [
     "editor",
+    "markdown",
+    "markdown-to-pdf",
+    "invoice",
+    "mcp",
+    "ai-agent",
     "npx",
     "skill",
     "document",
@@ -67,6 +73,18 @@
     "./core": {
       "types": "./dist/core/model/index.d.ts",
       "default": "./dist/core/model/index.js"
+    },
+    "./render": {
+      "types": "./dist/render/index.d.ts",
+      "default": "./dist/render/index.js"
+    },
+    "./markdown": {
+      "types": "./dist/markdown/index.d.ts",
+      "default": "./dist/markdown/index.js"
+    },
+    "./mcp": {
+      "types": "./dist/mcp/server.d.ts",
+      "default": "./dist/mcp/server.js"
     },
     "./template": {
       "types": "./dist/template/index.d.ts",

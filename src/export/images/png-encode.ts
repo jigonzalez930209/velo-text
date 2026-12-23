@@ -1,5 +1,5 @@
 /**
- * RGB → PNG (8-bit truecolor). IDAT uses uncompressed DEFLATE stored blocks
+ * Pixels → PNG. In `encodePngRgb`, IDAT uses uncompressed DEFLATE stored blocks
  * so encoding is deterministic and has no runtime dependencies.
  */
 import { crc32 } from "../zip/crc32.js";
@@ -68,6 +68,91 @@ function chunk(type: string, data: Uint8Array): Uint8Array {
   return out;
 }
 
+/** zlib-wrapped DEFLATE from the platform (Node or browser), or uncompressed without one. */
+async function zlibCompress(raw: Uint8Array): Promise<Uint8Array> {
+  try {
+    const zlib = await import("node:zlib");
+    return new Uint8Array(zlib.deflateSync(raw));
+  } catch {
+    if (typeof CompressionStream === "undefined") return zlibStore(raw);
+    const stream = new Blob([raw as BlobPart]).stream().pipeThrough(new CompressionStream("deflate"));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+}
+
+/** Row filters, the one that most often wins first so the others give up early. */
+const FILTERS = [2, 4, 1, 3, 0];
+const FIRST_ROW_FILTERS = [1, 0];
+
+/**
+ * Compresses pixels the PNG way: each row is stored as the difference with its
+ * neighbors that looks smallest. PDF reads the same bytes with `/Predictor 15`.
+ */
+export function packPixels(px: Uint8Array, width: number, channels: number): Promise<Uint8Array> {
+  const stride = width * channels;
+  const height = stride ? px.length / stride : 0;
+  const out = new Uint8Array(height * (stride + 1));
+  const rows = Array.from({ length: 5 }, () => new Uint8Array(stride));
+  for (let y = 0; y < height; y++) {
+    const at = y * stride;
+    let best = 0;
+    let bestCost = Infinity;
+    // A row equal to the one above is common in drawings: nothing beats all zeros.
+    for (const f of y ? FILTERS : FIRST_ROW_FILTERS) {
+      if (bestCost === 0) break;
+      const row = rows[f]!;
+      let cost = 0;
+      for (let i = 0; i < stride && cost < bestCost; i++) {
+        const l = i >= channels ? px[at + i - channels]! : 0;
+        const t = y ? px[at + i - stride]! : 0;
+        let p = 0;
+        if (f === 1) p = l;
+        else if (f === 2) p = t;
+        else if (f === 3) p = (l + t) >> 1;
+        else if (f === 4) {
+          const tl = y && i >= channels ? px[at + i - stride - channels]! : 0;
+          const a = Math.abs(t - tl);
+          const b = Math.abs(l - tl);
+          const c = Math.abs(l + t - 2 * tl);
+          p = a <= b && a <= c ? l : b <= c ? t : tl;
+        }
+        const v = (px[at + i]! - p) & 255;
+        row[i] = v;
+        cost += v < 128 ? v : 256 - v;
+      }
+      if (cost < bestCost) { best = f; bestCost = cost; }
+    }
+    out[y * (stride + 1)] = best;
+    out.set(rows[best]!, y * (stride + 1) + 1);
+  }
+  return zlibCompress(out);
+}
+
+const SIGNATURE = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+function pngFile(width: number, height: number, colorType: 2 | 6, idat: Uint8Array): Uint8Array {
+  const ihdr = new Uint8Array(13);
+  const v = new DataView(ihdr.buffer);
+  v.setUint32(0, width, false);
+  v.setUint32(4, height, false);
+  ihdr[8] = 8;
+  ihdr[9] = colorType;
+  return concat([SIGNATURE, chunk("IHDR", ihdr), chunk("IDAT", idat), chunk("IEND", new Uint8Array(0))]);
+}
+
+/** Compressed PNG, with transparency when `alpha` is given. */
+export async function encodePng(width: number, height: number, rgb: Uint8Array, alpha?: Uint8Array): Promise<Uint8Array> {
+  if (!alpha) return pngFile(width, height, 2, await packPixels(rgb, width, 3));
+  const rgba = new Uint8Array(width * height * 4);
+  for (let i = 0, from = 0, to = 0; i < alpha.length; i++) {
+    rgba[to++] = rgb[from++]!;
+    rgba[to++] = rgb[from++]!;
+    rgba[to++] = rgb[from++]!;
+    rgba[to++] = alpha[i]!;
+  }
+  return pngFile(width, height, 6, await packPixels(rgba, width, 4));
+}
+
 export function encodePngRgb(rgb: Uint8Array, width: number, height: number): Uint8Array {
   const stride = width * 3;
   const raw = new Uint8Array(height * (1 + stride));
@@ -76,12 +161,5 @@ export function encodePngRgb(rgb: Uint8Array, width: number, height: number): Ui
     raw[row] = 0;
     raw.set(rgb.subarray(y * stride, (y + 1) * stride), row + 1);
   }
-  const ihdr = new Uint8Array(13);
-  const v = new DataView(ihdr.buffer);
-  v.setUint32(0, width, false);
-  v.setUint32(4, height, false);
-  ihdr[8] = 8;
-  ihdr[9] = 2;
-  const sig = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-  return concat([sig, chunk("IHDR", ihdr), chunk("IDAT", zlibStore(raw)), chunk("IEND", new Uint8Array(0))]);
+  return pngFile(width, height, 2, zlibStore(raw));
 }

@@ -23,7 +23,7 @@ We are on **`1.3.0`** (minor release focused on usability, editing fidelity, tab
 ## Next (1.x backlog)
 
 1. **Office CI** — open/save golden ODT and DOCX with system LibreOffice on CI runners.
-2. **PDF/WebP/SVG rasterization** — optional host-supplied rasterizer for WebP/SVG in PDF.
+2. **SVG filters** — shadows and blur, pattern fills and embedded bitmaps when exporting SVG images.
 3. **Real PG / S3 in CI** — optional job with `pg` and fake S3 in the workflow.
 
 ## Later (2.x / out of 1.x)
