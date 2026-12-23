@@ -1,30 +1,11 @@
-# Plugins
+# Extending
 
-Internal plugins (equation, variable) ship in `src/` and are zero-cost. External: `registerPlugin(def)` at runtime — validate schema; no prototype pollution; no `javascript:` URLs. Missing format adapter: **strict** export fails; **tolerant** uses an accessible placeholder.
+**Commands** work: `registerCommand({ id, label, icon?, canExecute, execute })`, then `getCommand(id)` / `listCommands()` from your own toolbar.
 
-```ts
-import {
-  registerPlugin, unregisterPlugin, getPlugin, listPlugins,
-  getNodeTypePlugin, isPluginNodeType, validatePluginCoverage,
-  registerNodeType, registerFormatter,
-} from "velo-text";
+**Node types and formatters do not render yet.** `registerPlugin`, `registerNodeType` and `registerFormatter` only store a definition (`getPlugin`, `listPlugins`, `validatePluginCoverage` read it back). A custom formatter has no effect in templates, and a document with a custom node type fails validation. Do not propose them; use instead:
 
-registerNodeType("my-widget", MyWidgetNode);
-registerFormatter("myFormat", (v) => String(v));
-registerPlugin({
-  type: string,
-  version: number,
-  schema: JSONSchema,
-  createNode: (idGen) => BlockNode | InlineNode,
-  normalize?: (node) => void,
-  renderWeb: (node) => string,
-  renderPdf?: (node, ctx) => void,
-  renderOdt?: (node, ctx) => string,
-  renderDocx?: (node, ctx) => string,
-  commands?: CommandDef[],
-  formatters?: Record<string, FormatterFn>,
-  migrate?: (doc) => void,
-});
-```
-
-Unknown props ignored unless an explicit compatibility policy says otherwise. Plugin code shares the isolate — audit external plugins.
+| Need | Do |
+| --- | --- |
+| A format of your own | Format the value in code, pass the text as data |
+| A block of your own | A function that returns standard nodes, or Markdown |
+| Chart, QR, drawing | Build an SVG and insert it as an image: vector in PDF |

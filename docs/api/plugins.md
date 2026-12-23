@@ -1,11 +1,9 @@
-# Plugins
+# Extensions
 
-See `docs/guide/plugins.md` for philosophy.
+`src/editor-web/toolbar/index.ts` — `registerCommand(def)`, `getCommand(id)`, `listCommands()`. `CommandDef` is `{ id, label, icon?, canExecute, execute }`.
 
-Interface in `src/core/plugin/index.ts` (new):
-- Internal: `src/core/equation` (example)
-- External: `registerPlugin(def)` validates `schema`, `version`, `migrate`, provides `renderWeb`, `renderPdf/Odt/Docx`, `commands`.
+`src/core/plugin/index.ts` — `registerPlugin(def)`, `unregisterPlugin(type)`, `getPlugin(type)`, `listPlugins()`, `registerNodeType`, `getNodeTypePlugin`, `isPluginNodeType`, `registerFormatter`, `validatePluginCoverage()`.
 
-All plugins declare `type`, `version`, `schema`, `normalize`, `commands`, `formatters`, `migrate`, and are tested via contract tests (`tests/plugin/`).
-
-See `src/public-api/index.ts` (`registerPlugin`) and `docs/guide/plugins.md`.
+::: warning
+The plugin functions only store definitions. Templates, validation and exports do not use them yet. What to do meanwhile: [Extending](/guide/plugins).
+:::

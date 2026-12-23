@@ -20,7 +20,7 @@ const editor = mountVanillaEditor(hostEl, {
 });
 ```
 
-Handle: `getDocument`, `setDocument`, `setTheme`/`getTheme`, `undo`/`redo`/`canUndo`/`canRedo`, `commands`, `openCommandPalette`, `openFind(replace?)`, `openShortcuts`, `openEquationEditor`, `setPagePreview(on)`, `getOutline`, `focusBlock(id)`, `destroy`.
+Handle: `getDocument`, `setDocument`, `setTheme`/`getTheme`, `undo`/`redo`/`canUndo`/`canRedo`, `commands`, `openCommandPalette`, `openFind(replace?)`, `openShortcuts`, `openEquationEditor`, `openHeaderFooterDialog`, `setPagePreview(on)`, `getOutline`, `focusBlock(id)`, `destroy`.
 
 **Do not** put children or `innerHTML` in the host after mount. React/Vue must not reconcile inside it. `destroy()` removes `.pde-editor-wrapper`.
 
@@ -28,9 +28,9 @@ SSR/Astro: `renderDocumentToHtml` / `renderBlocksToHtml` at build; hydrate edito
 
 ## Commands
 
-`toggleMark`, `setHeading(level | null)`, `toggleList("ordered"|"unordered")`, `toggleQuote`, `setAlign("left"|"center"|"right"|"justify")` (images: L/C/R only), `clearFormat`, `insertVariable(path, format?, fallback?)`, `insertEquation(latex, display?)`, `insertImage(assetId, widthUm?, heightUm?)`, `insertTable(rows, cols)`, `insertColumns(count | pcts)`, `insertColumnMosaic(counts)`, `insertBlock(type)`, `deleteCurrentBlock`, `setColor`, `setHighlight`, `setFontFamily`, `setFontSizePt`, `indent(delta?)`, `insertLink(href)` (`https:`, `mailto:`, `#` only).
+`toggleMark`, `setHeading(level | null)`, `toggleList("ordered"|"unordered")`, `toggleQuote`, `setAlign("left"|"center"|"right"|"justify")` (images: L/C/R only), `clearFormat`, `insertVariable(path, format?, fallback?)`, `insertEquation(latex, display?)`, `insertImage(assetId, widthUm?, heightUm?)`, `insertTable(rows, cols)`, `insertColumns(count | pcts)`, `insertColumnMosaic(counts)`, `insertBlock(type)`, `deleteCurrentBlock`, `setColor`, `setHighlight`, `setFontFamily`, `setFontSizePt`, `indent(delta?)`, `insertFootnote(text?)`, `insertLink(href)` (`https:`, `mailto:`, `#` only).
 
-`insertBlock` types: paragraph, heading1–3, quote, listUnordered/Ordered, table, equationBlock, pageBreak, horizontalRule, columns.
+`insertBlock` types: paragraph, heading1–6, quote, listUnordered, listOrdered, taskList, table, equationBlock, codeBlock, callout, tableOfContents, sectionBreak, conditional, loop, pageBreak, horizontalRule, columns.
 
 Document fonts: `DOCUMENT_FONTS` (`Velo Sans`, `Velo Serif`, `Velo Mono`, `Velo Display`). `setFontFamily` writes those names; PDF embeds the same TTF.
 
@@ -44,7 +44,7 @@ Toolbar buttons: `preventDefault` on `mousedown` (keep caret, including in cells
 - Tables: Tab/Shift+Tab wrap; resize col/row; merge/split; cell h/v align and cell fill; look tokens. Toolbar **Type and color** paints text only (including text inside cells), never `td`/`th` fill. Table styles menu is one horizontal icon pad (`looks | presets`). Table/column modifiers dock in `.pde-toolbar` when the host has one (not a second overlay over the page). Column layouts: slot bar, width presets additive.
 - Images: click figure → resize overlay on `<img>` (aspect lock → `widthUm`/`heightUm`). Drop PNG/JPEG/WebP/SVG via `onImageFile`.
 - Clipboard: `text/plain`, HTML allowlist, 1 MB / 500k chars; internal `application/x-pde-fragment`.
-- UX: `Ctrl/Cmd+Shift+P` or `/` in empty p → palette; `Ctrl/Cmd+F`/`H` find/replace (skips variables/raw LaTeX); `?` shortcuts; selection bubble outside tables.
+- UX: `Ctrl/Cmd+Shift+P` or `/` in empty p → palette; `Ctrl/Cmd+F`/`H` find/replace (skips variables/raw LaTeX); `?` shortcuts; selection bubble.
 
 Also exported: `registerCommand`/`getCommand`/`listCommands`, `makeToolbarNavigable`, `intentToOperation`, `collectOutline`, `findTextHits`, `replaceTextInDocument`, `COLUMN_PRESETS`, `openSizePicker`, `openMosaicPicker`, `clampTableSize`, `placeOverlay`.
 

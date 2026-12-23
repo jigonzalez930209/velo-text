@@ -19,7 +19,7 @@ const src = fs.readFileSync("src/public-api/index.ts", "utf8");
 // d.ts may re-export via `export { X } from "..."` — capture both forms
 const fromDts = [...dts.matchAll(/export\s+(?:declare\s+)?(?:function|class|const|interface|type)\s+(\w+)/g)].map((m) => m[1]);
 const fromSrc = [...src.matchAll(/export\s+(?:\{([^}]+)\}|type\s+\{([^}]+)\})/g)].flatMap((m) => {
-  const body = (m[1] ?? m[2] ?? "").split(",").map((s) => s.trim().split(" as ")[0].trim()).filter(Boolean);
+  const body = (m[1] ?? m[2] ?? "").split(",").map((s) => s.trim().split(" as ")[0].replace(/^type\s+/, "").trim()).filter(Boolean);
   return body;
 });
 const exports = [...fromDts, ...fromSrc];
@@ -34,8 +34,10 @@ ${unique.map((e) => `- \`${e}\``).join("\n")}
 ## Entry points (package.json exports)
 ${Object.entries(pkg.exports ?? {}).map(([k, v]) => `- \`${k}\`: ${JSON.stringify(v)}`).join("\n")}
 
-## Zero runtime dependencies
-${Object.keys(pkg.dependencies ?? {}).length === 0 ? "PASS — no runtime deps" : "FAIL"}
+## Runtime dependencies
+${Object.entries(pkg.dependencies ?? {}).map(([k, v]) => `- \`${k}\` ${v}`).join("\n") || "None"}
+
+Only MathJax is allowed: \`pnpm run check:deps\` rejects anything else.
 
 ## Types
 - Main types: \`${pkg.types}\`

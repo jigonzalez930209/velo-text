@@ -4,7 +4,9 @@
 >
 > **Parity rule (since 1.2.0):** a block ships only when the editor, PDF, DOCX and ODT all carry it, sharing their presentation and numbering (`export/rich-style.ts`, `export/layout/document-outline.ts`, `core/model/footnotes.ts`).
 
-This document defines the technical architecture, data model modifications, algorithms, and detailed implementation tasks for the upcoming features in **velo-text**.
+::: info
+These are the design notes written **before** each feature. Shipped features may differ in names and details: the guides describe how they work today. For the plan, see the [roadmap](/guide/roadmap).
+:::
 
 ---
 
@@ -18,17 +20,27 @@ This document defines the technical architecture, data model modifications, algo
 
 ---
 
-## 2. Roadmap Overview
+## 2. Status
 
-```mermaid
-timeline
-    title velo-text Evolution Roadmap
-    Phase 1 : Advanced Document Layout : Running Headers & Footers : Multi-Section & Orientations : Dynamic Table of Contents : Footnotes Engine
-    Phase 2 : Rich Semantic Blocks : Zero-Dep Code Highlighting : Semantic Callouts : Interactive Task Lists : Native PDF Hyperlinks
-    Phase 3 : Structured Template Logic : Sandboxed Block Conditionals : Universal Array Loops : Schema Validator & Diagnostics
-    Phase 4 : Review & Storage : Anchored Comment Threads : Semantic Visual Diff : Native SQLite Adapter
-    Phase 5 (Future) : Office Suite Parity : Word OMML & ODF MathML : Office Table Parity : Headless CI Conformance
-```
+| Task | Status | Where to read about it |
+| --- | --- | --- |
+| 1.1 Headers and footers | Shipped in 1.2.0 | [Markdown](/guide/markdown), [export](/guide/export) |
+| 1.2 Sections and orientations | Shipped in 1.2.0 | [Data model](/guide/model) |
+| 1.3 Table of contents | Shipped in 1.2.0 | [Markdown](/guide/markdown) |
+| 1.4 Footnotes | Shipped in 1.2.0 | [Markdown](/guide/markdown) |
+| 2.1 Code blocks | Shipped in 1.2.0 | [Data model](/guide/model) |
+| 2.2 Callouts | Shipped in 1.2.0 | [Markdown](/guide/markdown) |
+| 2.3 Task lists | Shipped in 1.2.0 | [Markdown](/guide/markdown) |
+| 2.4 Links in PDF | Shipped in 1.2.0 | [Export](/guide/export) |
+| 3.1 Conditions | Shipped in 1.2.0 | [Template engine](/guide/template) |
+| 3.2 Loops | Shipped in 1.2.0 | [Template engine](/guide/template) |
+| 3.3 Schema for template data | Partial | `inspectTemplate` lists the data and the exports report what is missing; types are not checked |
+| 4.1 Comments | Not started | |
+| 4.2 Visual diff | Not started | |
+| 4.3 SQLite storage | Not started | |
+| 5.1 Word and LibreOffice formulas | Shipped | [Equation](/api/equation) |
+| 5.2 Office layout parity | Shipped in 1.4.0 for tables, columns and callouts | [Matrix](/matriz-nodos-formatos) |
+| 5.3 LibreOffice in CI | Shipped: conversion check | |
 
 ---
 
@@ -70,15 +82,15 @@ export interface DocumentPageSettings {
 
 #### Dynamic System Variables
 The template and layout engines recognize the following runtime page variables:
-- `&#123;&#123;pageNumber&#125;&#125;`: 1-based index of the physical page.
-- `&#123;&#123;totalPages&#125;&#125;`: Total page count calculated during the pagination layout pass.
-- `&#123;&#123;documentTitle&#125;&#125;`: Title metadata extracted from `document.meta.title`.
-- `&#123;&#123;date&#125;&#125;`: Formatted generation date provided via the `Clock` port.
+- `{{pageNumber}}`: 1-based index of the physical page.
+- `{{totalPages}}`: Total page count calculated during the pagination layout pass.
+- `{{documentTitle}}`: Title metadata extracted from `document.meta.title`.
+- `{{date}}`: Formatted generation date provided via the `Clock` port.
 
 #### Layout & Pagination Algorithm
 1. **Two-Pass Layout Engine (`src/export/layout/pagination.ts`):**
    - **Pass 1 (Content Box Partitioning):** Calculate available printable height by subtracting `headerDistanceUm + headerHeightUm` and `footerDistanceUm + footerHeightUm` from total page height. Flow blocks through standard pagination rules (widow/orphan prevention, table header repetition).
-   - **Pass 2 (Decoration & Variable Injection):** Once `totalPages` is known, resolve running headers/footers for each page index i in [1, totalPages]. Substitute `&#123;&#123;pageNumber&#125;&#125;` with i and `&#123;&#123;totalPages&#125;&#125;` with totalPages.
+   - **Pass 2 (Decoration & Variable Injection):** Once `totalPages` is known, resolve running headers/footers for each page index i in [1, totalPages]. Substitute `{{pageNumber}}` with i and `{{totalPages}}` with totalPages.
 2. **PDF Stream Rendering (`src/export/pdf/layout-pages.ts` & `writer.ts`):**
    - Paint header content above the main content stream.
    - Paint footer content at the bottom margin coordinate.
@@ -88,7 +100,7 @@ The template and layout engines recognize the following runtime page variables:
 #### Acceptance Criteria
 - Running header and footer appear on every page in PDF output without overlapping content blocks.
 - `firstPageDifferent: true` leaves page 1 blank or uses `firstPageHeader`/`firstPageFooter`.
-- `&#123;&#123;pageNumber&#125;&#125;` and `&#123;&#123;totalPages&#125;&#125;` resolve accurately (e.g., "Page 3 of 12").
+- `{{pageNumber}}` and `{{totalPages}}` resolve accurately (e.g., "Page 3 of 12").
 - Unit tests verify pagination bounds and boundary math in `tests/unit/pagination-header-footer.test.js`.
 
 ---
@@ -348,7 +360,7 @@ Hyperlinks inside paragraphs are currently painted as blue underlined text in PD
 
 ## Phase 3: Advanced Template Engine with Structured Logic
 
-### Task 3.1: Sandboxed Zero-Dep Conditional Evaluation (`&#123;&#123;#if&#125;&#125; ... &#123;&#123;/if&#125;&#125;`)
+### Task 3.1: Sandboxed Zero-Dep Conditional Evaluation (`{{#if}} ... {{/if}}`)
 
 #### Context & Problem
 Document templates need to dynamically show or hide entire sections, paragraphs, or warnings based on contextual payload data without executing unvetted code or using unsafe `eval()`.
@@ -357,11 +369,11 @@ Document templates need to dynamically show or hide entire sections, paragraphs,
 <div v-pre>
 
 ```handlebars
-&#123;&#123;#if customer.isVip&#125;&#125;
+{{#if customer.isVip}}
 Thank you for being a Gold Tier customer!
-&#123;&#123;else&#125;&#125;
+{{else}}
 Standard pricing applies.
-&#123;&#123;/if&#125;&#125;
+{{/if}}
 ```
 
 </div>
@@ -377,13 +389,13 @@ Standard pricing applies.
 - Replaces conditional block wrapper nodes with either their truthy children or falsey children based on evaluated result.
 
 #### Acceptance Criteria
-- Nested conditionals (`&#123;&#123;#if a&#125;&#125;&#123;&#123;#if b&#125;&#125;...&#123;&#123;/if&#125;&#125;&#123;&#123;/if&#125;&#125;`) evaluate predictably.
+- Nested conditionals (`{{#if a}}{{#if b}}...{{/if}}{{/if}}`) evaluate predictably.
 - Missing variables evaluate to `falsy` without throwing unhandled exceptions.
 - Security test corpus confirms arbitrary JavaScript injection attacks are neutralized.
 
 ---
 
-### Task 3.2: Universal Block Loops (`&#123;&#123;#each&#125;&#125; ... &#123;&#123;/each&#125;&#125;`)
+### Task 3.2: Universal Block Loops (`{{#each}} ... {{/each}}`)
 
 #### Context & Problem
 While `repeat-rows` currently supports repeating table rows, users need the ability to repeat arbitrary document structures: lists of items, invoice address cards, product catalogue sections, and column layouts.
@@ -392,10 +404,10 @@ While `repeat-rows` currently supports repeating table rows, users need the abil
 <div v-pre>
 
 ```handlebars
-&#123;&#123;#each invoices as invoice&#125;&#125;
-### Invoice &#123;&#123;invoice.number&#125;&#125; (Dated: &#123;&#123;invoice.date&#125;&#125;)
-Amount Due: &#123;&#123;invoice.total | currency("USD")&#125;&#125;
-&#123;&#123;/each&#125;&#125;
+{{#each invoices as invoice}}
+### Invoice {{invoice.number}} (Dated: {{invoice.date}})
+Amount Due: {{invoice.total | currency("USD")}}
+{{/each}}
 ```
 
 </div>
@@ -511,8 +523,6 @@ Many serverless and embedded environments (Electron, desktop apps, local CLI too
 
 ## Phase 5 (Future Milestone): Office Suite Parity & Interoperability (ODT & DOCX)
 
-> **Note:** As specified, full Office parity is scheduled as a dedicated subsequent phase after completing Phases 1–4. The foundational writers (`OdtWriter` and `DocxWriter`) exist; this phase elevates them to full visual and functional parity with PDF.
-
 ### Task 5.1: Native Math Equations in Office Open XML (OMML) & OpenDocument (MathML)
 - Translate LaTeX AST directly into native Word **OMML** (`<m:oMath>`) tags in `src/export/docx/document-xml.ts`.
 - Translate LaTeX AST into **MathML** (`<math xmlns="...">`) inside ODF `content.xml`.
@@ -528,16 +538,13 @@ Many serverless and embedded environments (Electron, desktop apps, local CLI too
 
 ---
 
-## 3. Testing & Verification Matrix
+## 3. Verification
 
-| Component | Test Suite | Methodology / Tools |
-| :--- | :--- | :--- |
-| **Headers & Footers** | `tests/unit/pagination-header-footer.test.js` | Internal TAP runner; validates box bounds, page indices, odd/even rules. |
-| **Multi-Section & Page Sizes** | `tests/unit/sections.test.js` | Checks PDF MediaBox dicts and coordinate transformation matrices. |
-| **TOC & PDF Links** | `tests/unit/pdf-annotations.test.js` | Inspects binary PDF objects for `/Outlines`, `/Dest`, and `/Link` dicts. |
-| **Zero-Dep Code Highlight** | `tests/unit/code-highlight.test.js` | Validates regex token stream, edge case syntax, and O(N) execution time. |
-| **Conditionals & Loops** | `tests/unit/template-logic.test.js` | Tests nested loops, truthy/falsy evaluation, cycle limits, and payload stress. |
-| **SQLite Adapter** | `tests/unit/sqlite-contract.test.js` | Tests optimistic locking and revisions using native `node:sqlite`. |
-| **Visual Regression** | `pnpm run test:pdf-pages` | Rasterizes PDF pages at 36 DPI with `pdftoppm` and enforces MAE <= 4. |
-| **Architecture Audit** | `pnpm run check:zero-deps` | Verifies `package.json` contains exactly `0` runtime dependencies. |
-
+| What | How |
+| :--- | :--- |
+| Behavior | `pnpm run test`: unit, integration, conformance, security and property suites |
+| PDF appearance | `pnpm run test:pdf-pages`: rasterized pages compared with the saved ones |
+| Editor HTML | `pnpm run test:visual` |
+| ODT and DOCX open | `pnpm run test:libreoffice` |
+| Dependencies | `pnpm run check:deps`: only the pinned MathJax packages |
+| Coverage | `pnpm run coverage:check`: 90% of the lines in every part |

@@ -1,5 +1,5 @@
 # Public API Report — velo-text v1.4.0
-Generated: 2026-12-23T11:55:26.934Z
+Generated: 2026-12-23T13:05:43.945Z
 
 ## Exports from `src/public-api`
 - `COLUMN_PRESETS`
@@ -29,6 +29,7 @@ Generated: 2026-12-23T11:55:26.934Z
 - `MAX_LATEX_LENGTH`
 - `MarkdownError`
 - `MarkdownOptions`
+- `MathRender`
 - `MissingDataError`
 - `OdtWriter`
 - `PDF_FILL_OPTIONS`
@@ -146,7 +147,6 @@ Generated: 2026-12-23T11:55:26.934Z
 - `tokenizeCode`
 - `tokenizeLine`
 - `tokenizeVariablesInText`
-- `type MathRender`
 - `unregisterPlugin`
 - `validateDocument`
 - `validateLatex`
@@ -167,8 +167,12 @@ Generated: 2026-12-23T11:55:26.934Z
 - `./api-report`: {"types":"./dist/api-report/index.d.ts","default":"./dist/api-report/index.js"}
 - `./themes/*`: "./themes/*"
 
-## Zero runtime dependencies
-FAIL
+## Runtime dependencies
+- `@mathjax/mathjax-mhchem-font-extension` 4.1.3
+- `@mathjax/mathjax-newcm-font` 4.1.3
+- `@mathjax/src` 4.1.3
+
+Only MathJax is allowed: `pnpm run check:deps` rejects anything else.
 
 ## Types
 - Main types: `dist/public-api/index.d.ts`

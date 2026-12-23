@@ -1,9 +1,19 @@
 # Template
 
-`src/template/parser/parser.ts` — `parseVariableSource("&#123;&#123;a.b | currency:ARS ?? \"fallback\"&#125;&#125;")`, `tokenizeVariablesInText`.
+::: v-pre
 
-`src/template/resolver/resolver.ts` — `safeResolve(data,path)` (own props, blocks `__proto__`), `formatValue` (`currency`, `date:dd/MM/yyyy`, `number`, `percent`, `upper/lower`), `renderTemplate(doc,data,opts)` with diagnostics and repeat-row cloning (`repeat:{path,alias,templateRowId}`), `inspectVariables`.
+`parseVariableSource('{{a.b | currency:USD ?? "-"}}')` — a tag into its path, format and fallback. `tokenizeVariablesInText` splits a text into text and tags.
 
-`src/template/formatter/index.ts` — `formatters` registry, `registerFormatter`.
+`renderTemplate(document, data, { mode?, missing?, locale?, timezone? })` → `{ document, diagnostics, usedVariables, unusedVariables, hash }`. Fills variables, expands conditions, loops and repeated rows (`LOOP_LIMIT`, 1000).
 
-See `tests/fixtures/12-*` and `16-repeat-rows`.
+`inspectVariables(document)` — the variable nodes: `{ id, path, source, format? }[]`.
+
+`safeResolve(data, path)` → `{ found, value }`. Own properties only.
+
+`formatValue(value, format, locale?, timezone?)` — `currency:XXX`, `number`, `percent`, `date`, `date:dd/MM/yyyy`, `date:yyyy-MM-dd`, `upper`, `lower`. With an unknown format it returns the value as text.
+
+`evaluateExpression(expression, data)` → `boolean`, for conditions.
+
+:::
+
+Guide: [Template engine](/guide/template).

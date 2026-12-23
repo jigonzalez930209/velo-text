@@ -26,7 +26,7 @@ pnpm version:set 1.4.0
 # edit CHANGELOG.md if needed
 git add -A && git commit -m "release: 1.4.0"
 git tag v1.4.0
-git push origin HEAD
+git push origin HEAD      # wait for CI to pass: a version cannot be published twice
 git push origin v1.4.0
 ```
 
@@ -36,7 +36,7 @@ git push origin v1.4.0
 2. Publishes to [npmjs.com/package/velo-text](https://www.npmjs.com/package/velo-text) with dist-tag `latest` for a clean version (`1.4.0`) or `beta` for a prerelease (any version with a `-`, e.g. `1.4.0-beta.0`).
 3. Creates a **GitHub Release** for that tag.
 
-Watch it: **Actions → Publish npm**.
+Watch it: **Actions → Publish npm**. After it finishes, npm may take up to ten minutes to serve the new version; until then it answers 404. Do not publish again: check with `npm view velo-text version`.
 
 ## Docs on GitHub Pages
 

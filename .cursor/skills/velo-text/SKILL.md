@@ -71,7 +71,7 @@ Read only the file for the area you are changing:
 | Image detection, SVG, S3 | [assets.md](assets.md) |
 | HTTP handlers, Postgres, browser downloads | [adapters.md](adapters.md) |
 | Themes and CSS variables | [themes.md](themes.md) |
-| Formatters and node types of your own | [plugins.md](plugins.md) |
+| Editor commands of your own; limits of plugins | [plugins.md](plugins.md) |
 | Untrusted input | [security.md](security.md) |
 
 When touching those areas:

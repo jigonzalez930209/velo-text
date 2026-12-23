@@ -38,6 +38,6 @@ Writers also exported: `PdfWriter`, `OdtWriter`, `DocxWriter`, `XmlWriter`, `Zip
 - Diagnostics: `collectPdfDiagnostics` — unmapped LaTeX, skipped images, etc.
 - Page chrome in the editor (`setPagePreview`) uses `pdfPageMetrics` / `buildPdfPages` for size and count only.
 
-ODT/DOCX visual parity vs PDF is weaker. ZIP: sanitized names, no `../`, STORE (+ optional DEFLATE).
+ODT/DOCX share the look of the PDF; Word and LibreOffice break lines and pages on their own. ZIP: sanitized names, no `../`, STORE (+ optional DEFLATE).
 
 Browser sink: `createBlobSink` / `createMemorySink` from adapters/browser (host samples). Node: `createBufferSink` / `createFileSink` (`velo-text/backend`).

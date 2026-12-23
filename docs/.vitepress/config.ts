@@ -14,6 +14,7 @@ const guideSidebar = [
       { text: "Introduction", link: "/guide/introduction" },
       { text: "Markdown syntax", link: "/guide/markdown" },
       { text: "Short API", link: "/guide/render" },
+      { text: "Command line", link: "/guide/cli" },
       { text: "MCP server", link: "/guide/mcp" },
       { text: "Architecture", link: "/guide/architecture" },
       { text: "Roadmap", link: "/guide/roadmap" },
@@ -25,7 +26,7 @@ const guideSidebar = [
     items: [
       { text: "Data model", link: "/guide/model" },
       { text: "Template engine", link: "/guide/template" },
-      { text: "Assets & S3", link: "/guide/assets" },
+      { text: "Images & storage", link: "/guide/assets" },
       { text: "Backend slots (api-report)", link: "/guide/api-report" },
     ],
   },
@@ -35,7 +36,7 @@ const guideSidebar = [
       { text: "Editor", link: "/guide/editor" },
       { text: "Framework adapters", link: "/guide/adapters" },
       { text: "Themes", link: "/guide/themes" },
-      { text: "Plugins", link: "/guide/plugins" },
+      { text: "Extending", link: "/guide/plugins" },
     ],
   },
   {
@@ -70,6 +71,7 @@ const apiSidebar = [
     text: "API",
     items: [
       { text: "Overview", link: "/api/overview" },
+      { text: "Short API", link: "/api/render" },
       { text: "Public surface", link: "/api/public" },
       { text: "API report", link: "/api-report" },
     ],
@@ -101,7 +103,7 @@ const apiSidebar = [
 export default defineConfig({
   title: "velo-text",
   description:
-    "Zero-runtime-dependency portable document editor. Canonical JSON AST, typed variables, tables, and deterministic PDF, ODT, and DOCX export.",
+    "Markdown and data to PDF, Word and LibreOffice files: on the server, in the browser, from the terminal or from an AI agent. With a visual editor.",
   lang: "en-US",
   base,
   head: [
@@ -166,6 +168,11 @@ export default defineConfig({
     },
   },
   markdown: {
+    // Template tags in inline code are text for the reader, not Vue expressions.
+    config(md) {
+      const inline = md.renderer.rules.code_inline!;
+      md.renderer.rules.code_inline = (...args) => inline(...args).replace(/^<code/, "<code v-pre");
+    },
     theme: { light: "github-light", dark: "github-dark" },
     lineNumbers: true,
   },

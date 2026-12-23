@@ -4,6 +4,11 @@ All notable changes follow [Keep a Changelog](https://keepachangelog.com/) and [
 
 ## [Unreleased]
 
+### Documentation
+- Whole site reviewed for 1.4: new pages for the command line and the short API reference; images, templates, export, security, roadmap and the node × format matrix rewritten; the site shows this changelog.
+- Corrected: `registerFormatter`, `registerNodeType` and `registerPlugin` only store definitions. Templates, validation and exports do not use them yet.
+- New example: `examples/render.mjs`.
+
 ## [1.4.0] — 2026-12-23
 
 Minor release: write documents in Markdown, from code, the command line or an AI agent, and get finished PDF, Word and ODT files.
@@ -289,5 +294,7 @@ First public **beta** on npm (`velo-text@beta`). Treat it as a trial API: layout
 [1.0.4]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.0.4
 [1.1.0]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.1.0
 [1.2.0]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.2.0
+[1.3.0]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.3.0
+[1.3.1]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.3.1
 [1.4.0]: https://github.com/jigonzalez930209/velo-text/releases/tag/v1.4.0
 [Unreleased]: https://github.com/jigonzalez930209/velo-text/compare/v1.4.0...HEAD

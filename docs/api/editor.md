@@ -1,6 +1,6 @@
 # Editor Web
 
-`src/editor-web/controller/index.ts` — `createEditor(container, opts)` → `{ getDocument, setDocument, setTheme, undo/redo, commands, destroy }`. Commands: `toggleMark`, `setHeading`, `setAlign` (paragraphs, cells, **selected image**), `insertTable`, `insertColumns`, `insertVariable`, `insertEquation`, `insertImage`, `insertBlock`, `deleteCurrentBlock`.
+`src/editor-web/controller/index.ts` — `createEditor(container, opts)` → `{ getDocument, setDocument, setTheme/getTheme, undo/redo/canUndo/canRedo, commands, openCommandPalette, openFind, openShortcuts, openEquationEditor, openHeaderFooterDialog, setPagePreview, getOutline, focusBlock, captureTextSelection, destroy }`. Commands: `toggleMark`, `setHeading`, `toggleList`, `toggleQuote`, `clearFormat`, `setColor`, `setHighlight`, `setFontFamily`, `setFontSizePt`, `indent`, `insertLink`, `insertFootnote`, `insertColumnMosaic`, `setAlign` (paragraphs, cells, **selected image**), `insertTable`, `insertColumns`, `insertVariable`, `insertEquation`, `insertImage`, `insertBlock`, `deleteCurrentBlock`.
 
 `src/editor-web/controller/table-ui.ts` + `table-resize.ts` — table chrome (menu button beside the table), column width drag (`widthUm`), row height drag (`heightUm`).
 
@@ -16,7 +16,7 @@
 
 `src/editor-web/images/index.ts` — `validateImageBytes` (sniff + dimensions).
 
-`src/editor-web/toolbar/index.ts` — `registerCommand`, `getCommand`, `CommandDef {id,label,icon,canExecute,execute}` with 28 icons.
+`src/editor-web/toolbar/index.ts` — `registerCommand`, `getCommand`, `listCommands`, `CommandDef {id,label,icon,canExecute,execute}`.
 
 `src/editor-web/accessibility/index.ts` — `announce`, `makeToolbarNavigable`, `trapFreeNavigation`, `checkContrast`, `validateImageAlt`.
 

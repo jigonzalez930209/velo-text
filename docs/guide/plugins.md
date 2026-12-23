@@ -1,43 +1,34 @@
-# Plugins
+# Extending
 
-## Philosophy
-Zero coupling — a plugin declares type, version, schema, normalizer, web renderer, serializers, export adapters, commands, migrations and contract tests. If a plugin does not define an output for a format, strict export fails with known code; tolerant mode inserts an accessible placeholder.
+## Editor commands
 
-## Internal vs external
-- **Internal**: bundled in `src/`, registered at build time (e.g. `equation`, `variable`). Zero-cost.
-- **External**: loaded at runtime via `registerPlugin(pluginDef)`. Validated against schema, sandboxed (no prototype pollution, no `javascript:` URLs).
+`listCommands()` and `getCommand(id)` return the commands you register, for your own toolbar or menu:
 
-## Interface
 ```ts
-interface PluginDef {
-  type: string; version: number;
-  schema: JSONSchema;
-  createNode: (idGen) => BlockNode|InlineNode;
-  normalize?: (node) => void;
-  renderWeb: (node) => string; // HTML
-  renderPdf?: (node, ctx) => void;
-  renderOdt?: (node, ctx) => string;
-  renderDocx?: (node, ctx) => string;
-  commands?: CommandDef[];
-  formatters?: Record<string, FormatterFn>;
-  migrate?: (doc) => void;
-}
+import { registerCommand, getCommand, listCommands } from "velo-text";
+
+registerCommand({
+  id: "insert-signature",
+  label: "Signature",
+  icon: "image",
+  canExecute: () => true,
+  execute: () => editor.commands.insertImage("signature"),
+});
 ```
 
-## Registration
-```ts
-import { registerNodeType, registerFormatter, registerCommand, registerPlugin } from "velo-text";
-registerNodeType("my-widget", MyWidgetNode);
-registerFormatter("myFormat", (v) => String(v));
-registerPlugin(myPluginDef); // external
-// Validation: unknown props ignored unless explicit compatibility policy
-```
+## Node types and formatters: not connected yet
 
-## Example: equation plugin (internal)
-See `src/core/equation/index.ts` (validate, `latexToHtml`), `src/core/model/types.ts` (`InlineEquationNode`, `EquationBlockNode`), `src/editor-web/view` (render), `src/export/*` (fallback `$latex$`).
+`registerPlugin`, `registerNodeType` and `registerFormatter` keep a definition in a registry, and `getPlugin` or `listPlugins` read it back. **Rendering does not use that registry yet:**
 
-## Security
-- No HTML interpretation for variables, no `javascript:` URLs, asset checks.
-- Plugin code runs in same isolate — external plugins are audited via `docs/threat-model.md`.
+- A formatter registered this way has no effect in templates.
+- A document with a node type of your own fails validation, so it cannot be exported.
 
-See `src/core/plugin/index.ts` and `src/public-api/index.ts`.
+Until then:
+
+| You want | Do this |
+| --- | --- |
+| A format of your own | Format the value in your code and pass the text as data |
+| A block of your own | Write a function that returns standard nodes (paragraphs, tables, images) |
+| A drawing, a chart, a QR code | Make an SVG and [insert it as an image](/guide/assets): it stays vector in PDF |
+
+`PluginDef` is in `src/core/plugin/index.ts`. Its status is tracked in the [roadmap](/guide/roadmap).

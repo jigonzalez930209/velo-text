@@ -1,57 +1,14 @@
 # Introduction
 
-**velo-text** is a portable document library: one JSON AST, one editor, one export API for **PDF, ODT, and DOCX**. The only runtime dependency is MathJax (LaTeX).
+**velo-text** turns Markdown and data into finished PDF, Word (DOCX) and LibreOffice (ODT) files. It runs on a server, in the browser, from the terminal or from an AI agent, and it includes a visual editor for the same documents.
 
-Current version: **`1.4.0`** — `pnpm add velo-text`. The API is not frozen. Install and token steps: [Publish to npm](/guide/publish). What is done vs next: [Roadmap](/guide/roadmap).
+Current version: **`1.4.0`**. Node `>= 18`.
 
-## What it is
-
-- A **canonical document** (`PortableDocument`) — never HTML, Word, or PDF as source of truth.
-- A **pure core** (no `window` / `document` / `fs`) plus a `contenteditable` host.
-- Typed **variables** (`{{name}}`, paths, formatters, repeat rows).
-- Tables, columns, images (PNG/JPEG/WebP/SVG), LaTeX equations (MathJax 4).
-- The **same** `exportDocument` call in the browser or on Node.
-
-## What it is not (yet)
-
-Real-time collaboration, import of arbitrary Word/LibreOffice files, or pixel-perfect Word layout. PostgreSQL and S3 are **ports** (SQL + SigV4), not bundled drivers. See [Roadmap](/guide/roadmap).
-
-## Dependency contract
-
-The only runtime dependency is **MathJax 4** (`@mathjax/src`, `@mathjax/mathjax-newcm-font`, `@mathjax/mathjax-mhchem-font-extension`, pinned to one exact version). It is mandatory: it typesets every LaTeX equation in the editor, the PDF, DOCX (OMML) and ODT (MathML). `pnpm run check:deps` in CI rejects any other runtime package. Dev tools (`typescript`, `vitepress`, `c8`) are `devDependencies` only.
-
-The same code runs on the **server** (Node: export, backend fill) and on the **client** (browser editor). The math engine is synchronous and DOM-free, so equations render identically in both. See [Equation API](/api/equation).
-
-## How to read these docs
-
-| If you want… | Go to |
-| --- | --- |
-| Install and first export | This page, then [Markdown syntax](/guide/markdown) |
-| Use it from an AI agent | [MCP server](/guide/mcp) |
-| Mental model | [Architecture](/guide/architecture) → [Data model](/guide/model) |
-| Mount the editor | [Editor](/guide/editor) → [Adapters](/guide/adapters) |
-| Fill `{{vars}}` | [Template engine](/guide/template) · [Backend slots](/guide/api-report) |
-| Host persistence | [PostgreSQL](/guide/postgres) · [Assets & S3](/guide/assets) |
-| Function list | [API overview](/api/overview) |
-| Try it | [Playground](/playground/) |
-
-## Install
+## First document
 
 ```bash
-pnpm add velo-text
+npm install velo-text
 ```
-
-Node `>= 18`. This repo uses **pnpm `11.24.0`** only (`packageManager`).
-
-```bash
-pnpm install
-pnpm run build          # tsc → dist/
-pnpm run check:types
-pnpm run test
-pnpm run docs:dev       # VitePress + playground at /playground/
-```
-
-## Minimal export
 
 ```ts
 import { toPdf } from "velo-text/render";
@@ -59,15 +16,34 @@ import { toPdf } from "velo-text/render";
 const pdf = await toPdf("# Hello {{name}}", { name: "Ada" }); // Uint8Array
 ```
 
-`toDocx` and `toOdt` work the same way. See the [Markdown syntax](/guide/markdown) and the [short API](/guide/render).
-
-From the terminal:
+`toDocx` and `toOdt` work the same way. Without writing code:
 
 ```bash
 npx velo-text init
 npx velo-text render invoice.md -d invoice.json -o invoice.pdf
 ```
 
-From an AI agent: [MCP server](/guide/mcp).
+## Where to go
 
-Mounting a visual editor: [Editor](/guide/editor). CSS: `velo-text/themes/base.css` and `velo-text/themes/components.css`.
+| You want to… | Read |
+| --- | --- |
+| Write a document or a template | [Markdown syntax](/guide/markdown) |
+| Generate files from your code | [Short API](/guide/render) |
+| Generate files from the terminal | [Command line](/guide/cli) |
+| Use it from Claude, Cursor or another agent | [MCP server](/guide/mcp) |
+| Let people edit documents in a page | [Editor](/guide/editor) and [framework adapters](/guide/adapters) |
+| Try it without installing | [Playground](/playground/) |
+| Build documents node by node | [Data model](/guide/model) |
+| Look up a function | [API overview](/api/overview) |
+
+## What it does not do
+
+- It does not import Word or LibreOffice files.
+- It has no live collaboration, comments or tracked changes.
+- Word and ODT files look like the PDF, but Word and LibreOffice lay out the text, so line and page breaks may differ.
+
+See the [roadmap](/guide/roadmap).
+
+## One dependency
+
+Only [MathJax 4](https://www.mathjax.org/), which draws the formulas, pinned to an exact version. PDF, DOCX, ODT, ZIP, fonts, WebP and SVG are handled by the library itself, and CI rejects any other runtime package.

@@ -51,7 +51,7 @@ error: Line 12: {{#each}} is not closed; add {{/each}} after the row
 error: Missing data: customer.name, total. Pass the values, or write a default in the template: {{customer.name ?? "-"}}.
 ```
 
-Not sure what a template needs? `npx velo-text inspect invoice.md` lists its data and prints a sample JSON.
+Not sure what a template needs? `npx velo-text inspect invoice.md` lists its data and prints a sample JSON. All the commands: [command line](https://jigonzalez930209.github.io/velo-text/guide/cli).
 
 ## AI agents
 
@@ -95,22 +95,21 @@ Examples for React, Vue, Svelte, Angular and Astro are in [`examples/`](https://
 
 ## Full control
 
-Under the Markdown there is a typed JSON document (`PortableDocument`). Build or change it directly when you need merged cells, per-word styles, sections or your own node types: [data model](https://jigonzalez930209.github.io/velo-text/guide/model), [export options](https://jigonzalez930209.github.io/velo-text/guide/export), [API](https://jigonzalez930209.github.io/velo-text/api/overview).
+Under the Markdown there is a typed JSON document (`PortableDocument`). Build or change it directly when you need merged cells, per-word styles or sections: [data model](https://jigonzalez930209.github.io/velo-text/guide/model), [export options](https://jigonzalez930209.github.io/velo-text/guide/export), [API](https://jigonzalez930209.github.io/velo-text/api/overview).
 
 ## Features
 
-| Area | Status |
+| | |
 |---|---|
-| Core model, validator, canonical hash, normalize, operations, history | ✅ `src/core` |
-| Variables `{{path}}`, `\| format`, `?? fallback`, repeat rows | ✅ `src/template` |
-| LaTeX equations inline/block, typeset by **MathJax 4** (AMS, matrices, `cases`, `\mathbb`, `\ce{}` chemistry, colour, `\cancel`…) — same rendering in editor and PDF; native OMML in DOCX and MathML objects in ODT | ✅ `src/core/math`, `src/core/equation` |
-| SVG icons with `currentColor` → recolorable via CSS | ✅ `src/assets/icons` |
-| Web editor: `createEditor`, cell typing/align, image align L/C/R, col/row resize, columns, IME, clipboard allowlist, a11y | ✅ `src/editor-web` |
-| Assets: sniff (PNG/JPEG/WebP/SVG), dimensions, SHA-256, store dedupe & GC | ✅ `src/assets` |
-| S3 presigned URLs SigV4, PG jsonb + revisions + optimistic concurrency | ✅ `src/adapters` |
-| Layout: units (µm/pt/twip/EMU), text line break, pagination widows/orphans | ✅ `src/export/layout` |
-| Export: PDF / ODT / DOCX (`exportDocument`); PDF keep-together for images/rows (PDF: Standard-14 fonts only, no custom TTF yet) | ✅ `src/export` |
-| Themes: `light-neutral`, `light-warm`, `dark-slate`, `dark-contrast` + CSS tokens | ✅ `themes/` |
+| **Formats** | PDF, DOCX and ODT with the same look: tables, columns, callouts, code, lists, footnotes, table of contents, headers and page numbers |
+| **Templates** | Variables with formats and defaults, conditions, loops, repeated rows; missing data is listed at once |
+| **Images** | PNG, JPEG, WebP and SVG, also on the server. SVG stays vector in PDF |
+| **Formulas** | LaTeX through MathJax 4: vectors in PDF, native equations in Word and LibreOffice |
+| **Editor** | Tables with merged cells, columns, formulas, find and replace, page preview, undo, 4 themes; works with any framework |
+| **Agents** | MCP server with reusable templates, and a skill |
+| **Hosting** | Handlers for Express, Vercel and Vite, a PostgreSQL contract with revisions, presigned S3 URLs |
+
+What each block does in each format: [matrix](https://jigonzalez930209.github.io/velo-text/matriz-nodos-formatos).
 
 ## Runtime dependencies
 
@@ -149,7 +148,7 @@ renderLatex("\\sum_i x_i").widthEm;        // metrics, SVG, MathML in one call (
 **Server and client.** The engine uses MathJax's DOM-less `liteAdaptor`, so it runs unchanged in Node (exports, backend fill) and in the browser (editor). No `window`, no CDN, no network beyond your own bundle chunks.
 
 - **Server (`velo-text` on Node, `velo-text/backend`):** MathJax, every glyph range and the document fonts are imported eagerly, so all helpers are **synchronous** from the first call. The package root resolves to `dist/public-api/node.js` through the `node` export condition.
-- **Browser (`velo-text` through a bundler, `velo-text/editor-web`, `velo-text/export`, vanilla adapter):** bundlers resolve the root's `browser` condition to the lazy entry. heavy parts are loaded with `import()` so your bundler splits them out. With code splitting, the editor's initial chunk is ≈ 180 KB minified (≈ 52 KB gzip) instead of ≈ 26 MB:
+- **Browser (`velo-text` through a bundler, `velo-text/editor-web`, `velo-text/export`, vanilla adapter):** bundlers resolve the root's `browser` condition to the lazy entry. Heavy parts are loaded with `import()` so your bundler splits them out. With code splitting, the editor's initial chunk is ≈ 180 KB minified (≈ 52 KB gzip) instead of ≈ 26 MB:
 
   | Chunk | Minified | gzip | Loaded |
   |---|---|---|---|
@@ -174,12 +173,14 @@ All colors/sizes via CSS variables (`--pde-*`). Override any token:
 .pde-root { --pde-color-primary: #ff0000; --pde-icon-color: currentColor; }
 ```
 
-## Known Limitations
+## Known limitations
 
 - **SVG images:** filters (shadows, blur), pattern fills, embedded bitmaps and text on a path are left out, with a warning.
-- **PDF fonts:** Unmarked text uses Standard-14 Helvetica. **Velo Sans / Serif / Mono / Display** are the same generated TTF in the editor and in PDF. Other `fontFamily` values fall back to Helvetica. ODT/DOCX keep the family name.
-- **Office interop:** ODT/DOCX validated structurally (XML/ZIP) and via LibreOffice headless in CI. Full visual parity with PDF is not yet guaranteed.
-- **PostgreSQL / S3:** Adapters provide typed contracts with in-memory implementations. Real PG driver and S3 SDK are not bundled (only MathJax is a runtime dependency). See `docker-compose.test.yml` for local integration testing.
+- **Images inside a line of text** are not drawn in PDF. Images written in Markdown always take their own line, so this only affects documents built by hand.
+- **Fonts:** PDF embeds four document fonts (Velo Sans, Serif, Mono and Display). Any other family prints as Helvetica in PDF; Word and ODT keep its name.
+- **Word and ODT** look like the PDF, but Word and LibreOffice lay out the text, so line and page breaks may differ.
+- **Plugins:** `registerFormatter` and `registerNodeType` only store definitions; templates and exports [do not use them yet](https://jigonzalez930209.github.io/velo-text/guide/plugins).
+- **PostgreSQL and S3:** contracts and reference code, without drivers.
 
 ## Contributing
 

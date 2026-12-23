@@ -2,7 +2,7 @@
 
 The engine under the Markdown tags, on JSON documents. For Markdown see [markdown.md](markdown.md).
 
-No JS eval. Formatters are registered functions.
+No JS eval.
 
 ## Grammar
 
@@ -32,7 +32,7 @@ inspectVariables(document);
 
 `safeResolve` — own-property only; blocks `__proto__` / `prototype` / `constructor`; max depth 10; max string length 10000; results are **text**, never HTML.
 
-Built-in formatters: `currency`, `number`, `percent`, `date`, `upper`, `lower`. A date without a time (`"2026-12-23"`) is a calendar day: no time zone shifts it. Extra: `registerFormatter(name, fn)`.
+Formats: `currency:XXX` (default `ARS`), `number`, `percent`, `date`, `date:dd/MM/yyyy`, `date:yyyy-MM-dd`, `upper`, `lower`. The set is fixed: any other pattern prints the locale date, and any other name the plain value. A date without a time (`"2026-12-23"`) is a calendar day: no time zone shifts it. For a format of your own, format the value in code and pass the text (`registerFormatter` has no effect in templates yet).
 
 ## Repeat rows
 
@@ -41,7 +41,7 @@ table.repeat = { path: "items", alias: "item", templateRowId: table.rows[0].id }
 // cell: {{item.name}}, {{itemIndex}} (from 1)  → clone template row per element, new ids
 ```
 
-Empty collection → fallback row. Cap 1000 rows. Layout can repeat header rows on page split.
+Cap 1000 rows. Header rows repeat on every page.
 
 ## Conditions and loops
 

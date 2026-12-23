@@ -19,5 +19,7 @@ Import CSS `themes/base.css` + `themes/components.css`. Zero extra runtime deps 
 
 Interactive demo is in the VitePress docs: `pnpm docs:dev` → [/playground/](../docs/playground/).
 
+Markdown and data to PDF, DOCX and ODT: `render.mjs`. Start here.
+
 Backend / storage: `backend.mjs`, `postgres.mjs`, `s3.mjs`, `http-api.mjs`.
 Tag fill → PDF: `examples/backend/` (Vite plugin, Express, Vercel) — live tabs at docs `/examples/`.

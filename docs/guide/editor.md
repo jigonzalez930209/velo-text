@@ -26,6 +26,15 @@ editor.commands.insertColumns(2);
 
 Toolbar buttons should `preventDefault` on `mousedown` so the caret in a cell is not lost.
 
+## Start from Markdown, export the result
+
+```ts
+import { markdownToDocument, mountVanillaEditor, toPdf } from "velo-text";
+
+const editor = mountVanillaEditor(host, { document: markdownToDocument("# Hello {{name}}") });
+const pdf = await toPdf(editor.getDocument(), { name: "Ada" });
+```
+
 ## Commands
 ```ts
 editor.commands.toggleMark("bold");
@@ -35,7 +44,15 @@ editor.commands.insertColumns(2);
 editor.commands.insertVariable("customer.name");
 editor.commands.insertEquation("\\frac{a}{b}");
 editor.commands.insertImage(assetId);
+editor.commands.insertFootnote("Source: annual report");
+editor.commands.insertLink("https://example.com");
+editor.commands.insertBlock("callout");
 ```
+
+`insertBlock` takes `paragraph`, `heading1` to `heading6`, `quote`, `listUnordered`, `listOrdered`, `taskList`, `table`, `equationBlock`, `codeBlock`, `callout`, `tableOfContents`, `sectionBreak`, `conditional`, `loop`, `pageBreak`, `horizontalRule` and `columns`.
+
+Other commands: `setHeading`, `toggleList`, `toggleQuote`, `clearFormat`, `setColor`, `setHighlight`, `setFontFamily`, `setFontSizePt`, `indent`, `insertColumnMosaic`, `deleteCurrentBlock`.
+
 Marks use `execCommand` when available and then `syncFromDom`. Alignment writes `text-align` on the **innermost paragraph** (including paragraphs inside table cells), then parses it back into `ParagraphNode.align`. If an image is selected (resize overlay visible), the same toolbar buttons set `ImageBlockNode.align` (`left` / `center` / `right`; justify is ignored).
 
 ## Images
@@ -87,6 +104,7 @@ The playground and `createEditor` host share this chrome. None of it lives in co
 - Selection bubble: bold/italic/underline/link/clear. Table and column chrome stay on the block.
 - Click `{{path}}` to edit path / format / fallback. Links: `https:`, `mailto:`, `#` only.
 - Drop PNG/JPEG/WebP/SVG onto the editor (`onImageFile` on the host).
+- Headers and footers: `openHeaderFooterDialog()`.
 - Outline: `getOutline()` / `focusBlock(id)`. Page chrome: `setPagePreview(true)` uses the same `pdfPageMetrics` / `buildPdfPages` as the writer (paper size + page count). **PDF bytes** always come from `previewPdf` / `exportPdf` — same function as the HTTP API.
 - Preview panel materializes with the same resolver as export.
 - IME: `_pdeComposing` — do not sync AST mid-composition.

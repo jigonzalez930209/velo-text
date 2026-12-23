@@ -1,35 +1,32 @@
 # Roadmap
 
-This is the **product** plan. For comprehensive architecture and step-by-step task specifications, see [Feature Specifications & Detailed Roadmap](./feature-specifications.md). Status is honest against the code: `[x]` shipped · `[~]` partial · `[ ]` not started.
+What exists, what comes next and what is left out on purpose. Changes by version are in the [changelog](/changelog).
 
-We are on **`1.3.0`** (minor release focused on usability, editing fidelity, table merge/split on both axes, and full editor support for every v1.2.0 block).
+## Available
 
-## Shipped through `1.3.0`
+**Creating documents.** [Markdown](/guide/markdown) and data to PDF, DOCX and ODT with one function, the [command line](/guide/cli), an [MCP server](/guide/mcp) with reusable templates and a skill for coding agents.
 
-**Core.** Versioned JSON AST, operations, normalize (including `callout`/`conditional`/`loop`), canonical hash, history (pre-burst typing coalescing fix), schema + validator (including `colSpan`+`rowSpan` overlap checks and LaTeX parsing via MathJax 4).
+**Templates.** Variables with formats and defaults, conditions, loops, repeated rows, headers and footers with variables, and a list of the data each template needs.
 
-**Editor.** `contenteditable` host with caret preservation across renders, IME, expanded paste allowlist + internal fragments + image paste, tables (cells, merge/split on both axes via `core/model/table-grid`, grid-aware resize, Tab/Shift+Tab navigation + auto-row, template `repeat` UI), columns (gap UI, image align), images (`nw`/`se` resize, live caption, align, replace), LaTeX via MathJax 4 (inline ↔ block conversion, labels, SVG in editor, vector PDF, OMML in DOCX, MathML in ODT), four themes.
+**Blocks.** Text, headings, lists, task lists, quotes, tables with merged cells, columns, callouts, code, formulas, images, footnotes, table of contents and sections with their own orientation. The [node × format matrix](/matriz-nodos-formatos) has the details.
 
-**Rich & Template Blocks (full editor + PDF/DOCX/ODT parity).** `code-block` (9 languages, line numbers, editor popover), `callout` (5 variants + title), `task-list` (interactive checkboxes with undo), `table-of-contents` (depth/leader config, nested headings, click navigation), `section-break` (orientation + page numbering + page preview), `footnote-ref` + `footnotes` (editor popover + bottom list), `conditional` (`#if`/`else` editable), `loop` (`#each`/`empty` editable), `page.headerFooter` dialog, and H1–H6 in menus and outline.
+**Images.** PNG, JPEG, WebP and SVG in every format, without a browser.
 
-**Usability (track A — all `[x]`).** Command palette and slash menu, selection bubble (also inside tables and columns, inline link input), variable/link popovers (live preview, unlink, validation errors), find/replace (cursor-aware, multi-hit highlight, Escape/Enter, all block types), template preview, outline, image-as-product, page preview, autosave/restore hooks, keyboard/`?` sheet (safe while typing) and narrow viewport.
+**Editor.** Tables, columns, images, formulas, command palette, find and replace, outline, page preview, undo, paste clean-up and four themes. It works with [any framework](/guide/adapters).
 
-**Runtime deps.** Pinned **MathJax 4** only (`@mathjax/src`, `@mathjax/mathjax-newcm-font`, `@mathjax/mathjax-mhchem-font-extension` `4.1.3`), enforced by `check:deps`. Lazy-loaded in browser bundles; eager in Node.
+**Hosting.** HTTP handlers for PDF, a PostgreSQL contract and presigned S3 URLs.
 
-**Export.** `exportDocument` for **PDF, ODT, and DOCX**, including `w:vMerge`/`table:covered-table-cell` and continuous PDF `rowSpan` fills/borders.
+## Next
 
-**Hosts.** Vanilla / React / Vue / Svelte / Angular / Astro samples. No framework in the core package.
+1. **Plugins that render** — use registered formatters and node types in templates, validation and exports. Today they are [only stored](/guide/plugins).
+2. **More of SVG** — shadows, blur, pattern fills and embedded bitmaps.
+3. **Inline images in PDF** — today they need a line of their own.
+4. **PostgreSQL and S3 in CI** — against real services.
 
-## Next (1.x backlog)
+## Later
 
-1. **Office CI** — open/save golden ODT and DOCX with system LibreOffice on CI runners.
-2. **SVG filters** — shadows and blur, pattern fills and embedded bitmaps when exporting SVG images.
-3. **Real PG / S3 in CI** — optional job with `pg` and fake S3 in the workflow.
-
-## Later (2.x / out of 1.x)
-
-| Item | Why it waits |
+| | Why it waits |
 | --- | --- |
-| CRDT / comments / track changes | Second source of truth; breaks the single-AST rule |
-| Import arbitrary DOCX/ODT | Inverse of export; unbounded surface |
-| Plugin marketplace / AI | Out of core scope |
+| Comments, tracked changes, live collaboration | They need a second source of truth beside the document |
+| Importing any DOCX or ODT | The reverse of exporting, with no clear limit |
+| Schema for template data, SQLite storage | Designed in the [feature specifications](/guide/feature-specifications), not started |

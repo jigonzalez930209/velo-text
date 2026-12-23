@@ -20,6 +20,8 @@ interface PortableDocument {
 }
 ```
 
+`footnotes` maps ids to `{ id, blocks }`. Headers and footers are in `page.headerFooter`.
+
 Units are **integer micrometers**. Colors `#RRGGBBAA`. IDs unique and opaque. Array order is significant (Postgres `jsonb` does not keep object key order).
 
 Default page: A4 `210_000 × 297_000` µm, margins `20_000`. Default locale: `es-AR`.

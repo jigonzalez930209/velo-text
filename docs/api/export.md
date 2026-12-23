@@ -6,12 +6,18 @@
 
 `src/export/layout/*` — `units` (µm), `text` (`breakLines`, `getFontMetrics`), `pagination` (`paginateDocument` widows/orphans, diagnostics), `buildLayout`.
 
-`src/export/pdf/writer.ts` — `PdfWriter` (`layout-pages.ts`, `stream.ts`, `assemble.ts`, `pdf-model.ts`). Tables: contiguous cell rects (row height from layout). Images: XObjects, `align`, PNG downscale via `src/export/images/prepare.ts`.
+`src/export/pdf/writer.ts` — `PdfWriter` (`layout-pages.ts`, `stream.ts`, `assemble.ts`, `pdf-model.ts`). Tables: contiguous cell rects (row height from layout). Images: XObjects, `align`; next to text in a cell or a column they keep the written order.
 
-`src/export/images/` — `downsampleRgb` (area average), `encodePngRgb` (deterministic stored zlib), `prepareExportImages` (max on-page `widthUm`/`heightUm` per asset, never upscale). JPEG is not decoded.
+`src/export/images/` — `prepareExportImages` (downscales PNG to its size on the page), `encodePng`, `toPng`.
+
+`src/export/images/webp/` — `decodeWebp`: lossy, lossless, transparency, first frame of animations.
+
+`src/export/images/svg/` — `loadSvg` parses an SVG into a scene, with its text as outlines; `rasterize` turns it into pixels. In PDF, `src/export/pdf/svg-form.ts` writes the scene as vectors when it can.
+
+These image modules are internal: the exporters call them.
 
 `src/export/odt/writer.ts` / `src/export/docx/writer.ts` — ODT/DOCX packages via `exportDocument`.
 
 `src/export/index.ts` — `exportDocument({ document, data, format, sink, assets, options })` with `format: "pdf" | "odt" | "docx"`.
 
-See `tests/conformance/` (fixtures still exercise internal ODT/DOCX packages) and `tests/unit/image-export.test.js`.
+Guide: [Export](/guide/export). The short form: [`render`](/api/render).

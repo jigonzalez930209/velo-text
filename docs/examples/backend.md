@@ -1,6 +1,15 @@
-# Fill tags on the backend → PDF
+# Files from your backend
 
-The editor stores `{{name}}` as a `VariableNode`. The backend does **not** parse HTML. Discover inject points with [`reportSlots`](/guide/api-report) (`velo-text/api-report`), then send AST + `data` + assets.
+## From Markdown
+
+<<< @/../examples/render.mjs{js}
+
+An Express server with images and errors: [Short API](/guide/render#server).
+
+## From the editor
+
+
+The editor stores <code v-pre>{{name}}</code> as a `VariableNode`. The backend does **not** parse HTML. Discover inject points with [`reportSlots`](/guide/api-report) (`velo-text/api-report`), then send AST + `data` + assets.
 
 ```json
 {
@@ -9,7 +18,7 @@ The editor stores `{{name}}` as a `VariableNode`. The backend does **not** parse
 }
 ```
 
-Same body for:
+The images go in `assets`, by id: `{ "mediaType": "image/png", "data": "<base64>" }`. `handlePdfExportJson` answers PDF with status 200, 400 when the body has no document and 422 when the export fails. The same body works for:
 
 <<< @/../examples/backend/client-fill.js
 

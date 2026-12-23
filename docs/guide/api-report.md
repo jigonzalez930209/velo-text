@@ -1,5 +1,7 @@
 # Backend slots (`velo-text/api-report`)
 
+> To know which data a template needs, with sample values, [`inspectTemplate`](/guide/render) is simpler. Use slots when you also need the place of each field inside the document.
+
 Optional **Node/server** entry. It does **not** import the editor, PDF/ODT/DOCX writers, or any npm dependency. The browser must not load this module (and must not load `velo-text/export` or `velo-text/backend`) if you care about payload size.
 
 We will not add Puppeteer, LibreOffice WASM, pdf-lib, or anything over **~2 MB gzip**. Fill and export stay on the AST + our writers.

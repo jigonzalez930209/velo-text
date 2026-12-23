@@ -1,5 +1,7 @@
 # Export
 
+> For most uses the [short API](/guide/render) is enough: `toPdf`, `toDocx`, `toOdt`. This page is for sinks, strictness and PDF details.
+
 There is **one PDF constructor**: `exportPdf` in `src/export/pdf/export-pdf.ts` (`PdfWriter` → `buildPdfPages` → `assemblePdf`). No DOM.
 
 | Host | Must call |
@@ -10,7 +12,7 @@ There is **one PDF constructor**: `exportPdf` in `src/export/pdf/export-pdf.ts` 
 
 Same `document` + `data` + `assets` + `clock` → **same bytes**. Do not layout PDF in the editor with a second paginator.
 
-ODT/DOCX still go through `exportDocument` (template pass, then those writers). Visual parity vs PDF is weaker ([Roadmap](/guide/roadmap), [matrix](/matriz-nodos-formatos)).
+ODT and DOCX go through `exportDocument`: the template first, then their writer. They share the look of the PDF, but Word and LibreOffice break lines and pages on their own ([matrix](/matriz-nodos-formatos)).
 
 ```ts
 import { previewPdf, exportDocument, PDF_FILL_OPTIONS } from "velo-text";
@@ -26,13 +28,23 @@ await exportDocument({ document, data, format: "odt", sink, options: { determini
 
 Editor **page chrome** (`setPagePreview`) uses `pdfPageMetrics` / `buildPdfPages` for paper size and page count. It is not a second PDF engine. The pixel-true preview is the `previewPdf` iframe.
 
+## Options
+
+`exportDocument` and `exportPdf` are strict by default: an invalid document or a missing value throws.
+
+| Option | Default | |
+| --- | --- | --- |
+| `options.strict` | `true` | `false` goes on after errors and reports them in `diagnostics` |
+| `options.missingVariable` | `"error"` | `"empty"` or `"keep"` |
+| `clock` | now | Fix it to get the same bytes every time |
+
 ## Pipeline (PDF)
 
 ```
 PortableDocument → validate → renderTemplate → PdfWriter (buildPdfPages + images + assemble)
 ```
 
-Page size and margins: `document.page` (same MediaBox). Unmarked text uses Standard-14 Helvetica + Symbol. The four document faces **Velo Sans, Velo Serif, Velo Mono, Velo Display** (`DOCUMENT_FONTS`) share one generated TTF between editor `@font-face` and PDF `/FontFile2`. Marks `color`, `fontSizePt`, bold/italic, underline/strike, and highlight paint in the content stream. Images: PNG downscale / JPEG passthrough.
+Page size and margins: `document.page` (same MediaBox). Unmarked text uses Standard-14 Helvetica + Symbol. The four document faces **Velo Sans, Velo Serif, Velo Mono, Velo Display** (`DOCUMENT_FONTS`) share one generated TTF between editor `@font-face` and PDF `/FontFile2`. Marks `color`, `fontSizePt`, bold/italic, underline/strike, and highlight paint in the content stream. Images: PNG is downscaled to its size on the page, JPEG goes in as it is, WebP is decoded and SVG is drawn as vectors. More in [Images](/guide/assets).
 
 > **Document fonts:** `createEditor` injects `ensureDocumentFonts`. `commands.setFontFamily("Velo Serif")` (aliases: `sans-serif`, `serif`, `monospace`, `cursive`) selects a face that PDF embeds. Unknown families still fall back to Helvetica (`pdf-font-family-ignored`). ODT/DOCX keep the family name for the host app to resolve.
 
@@ -58,6 +70,9 @@ Every block is written natively in each format, with one shared presentation (`e
 | Lists / tasks | counted, nested | `numbering.xml` (each list restarts) | list styles |
 | Code block | mono, coloured | one coloured paragraph per line | coloured spans |
 | Callout | tinted band | shaded one-cell table | shaded table cell |
+| Table | borders, header fill, header on every page | `w:tbl`, repeated header row | table styles, `table:table-header-rows` |
+| Formula | vector outlines | Word equation (OMML) | LibreOffice formula (MathML) |
+| SVG / WebP | vectors / pixels | PNG | original file |
 | Link | URI annotation | external relationship | `text:a` |
 
 TOC page numbers in DOCX/ODT come from the PDF pagination; Word and LibreOffice can refresh them. Links other than `http:`, `https:` and `mailto:` are written as plain text everywhere.

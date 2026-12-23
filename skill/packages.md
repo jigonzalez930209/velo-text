@@ -8,7 +8,7 @@ From `package.json` `exports`. Prefer a **subpath** so the host does not pull un
 | `velo-text/render` | `toPdf`, `toDocx`, `toOdt`, `render`, `inspectTemplate`. The short API: start here. No editor. |
 | `velo-text/markdown` | `markdownToDocument`, `MarkdownError`. |
 | `velo-text/mcp` | `serveStdio`, `createMcpHandler` (Node). |
-| `velo-text/core` | Model, schema, normalize, ops, history, equation — no editor, no writers. |
+| `velo-text/core` | Types, node factories, table and cell style helpers. Validation, normalize, operations, history and equations come from `velo-text`. |
 | `velo-text/template` | Parser, `safeResolve`, `renderTemplate`, formatters. |
 | `velo-text/editor-web` | `createEditor`, view, UX. Client only. |
 | `velo-text/vanilla` | `mountVanillaEditor` only. |
